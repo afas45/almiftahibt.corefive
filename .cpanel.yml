@@ -1,0 +1,6 @@
+---
+deployment:
+  tasks:
+    - export DEPLOYPATH="$HOME/almiftahibt.corefive.my.id/"
+    - /bin/mkdir -p "$DEPLOYPATH"
+    - /bin/cp -Rf * "$DEPLOYPATH"
