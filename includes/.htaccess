@@ -1,0 +1,4 @@
+# Larang akses langsung ke folder includes/
+Order Allow,Deny
+Deny from all
+

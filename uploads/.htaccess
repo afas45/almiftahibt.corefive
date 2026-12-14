@@ -1,0 +1,16 @@
+# Proteksi folder uploads/
+# Larang directory listing
+Options -Indexes
+
+# Larang eksekusi file PHP di dalam folder uploads (keamanan upload)
+<FilesMatch "\.php$">
+    Order Allow,Deny
+    Deny from all
+</FilesMatch>
+
+# Izinkan hanya file gambar, PDF, dan dokumen umum
+<FilesMatch "\.(jpg|jpeg|png|gif|pdf|doc|docx|xlsx|xls)$">
+    Order Deny,Allow
+    Allow from all
+</FilesMatch>
+

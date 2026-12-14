@@ -1,0 +1,76 @@
+# =========================================================
+# .gitignore — SIPU-MMU (almiftahibt.corefive)
+# =========================================================
+
+# ---------------------------------------------------------
+# 1. Konfigurasi Sensitif & Environment
+# ---------------------------------------------------------
+.env
+.env.*
+!.env.example
+config/database.php
+config/*.local.php
+config/*_local.php
+
+# ---------------------------------------------------------
+# 2. File Upload Pengguna (tetap simpan .htaccess & .gitkeep)
+# ---------------------------------------------------------
+uploads/*
+!uploads/.htaccess
+!uploads/.gitkeep
+!uploads/lampiran/
+uploads/lampiran/*
+!uploads/lampiran/.gitkeep
+
+# ---------------------------------------------------------
+# 3. File Sementara, Uji Coba, Skrip Perbaikan & Log
+# ---------------------------------------------------------
+temp.php
+temp_*.php
+tmp.php
+tmp_*.php
+test.php
+test_*.php
+test_*.html
+fix_*.php
+reset_juri_pw.php
+*.log
+error_log
+php_errorlog
+logs/
+tmp/
+cache/
+
+# ---------------------------------------------------------
+# 4. Backup, Arsip & Dump Database
+# ---------------------------------------------------------
+*.sql
+*.sql.gz
+*.bak
+*.old
+*.orig
+*.tmp
+*.zip
+*.tar.gz
+*.rar
+
+# ---------------------------------------------------------
+# 5. Dependencies (jika memakai Composer / Node)
+# ---------------------------------------------------------
+vendor/
+node_modules/
+composer.phar
+
+# ---------------------------------------------------------
+# 6. Editor, IDE & Sistem Operasi
+# ---------------------------------------------------------
+.vscode/
+.idea/
+*.sublime-workspace
+*.sublime-project
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini

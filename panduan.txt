@@ -1,0 +1,92 @@
+PANDUAN SIPU-MMU
+================
+
+1. Kebutuhan Sistem
+-------------------
+- XAMPP dengan Apache dan MySQL aktif.
+- PHP 7.4 atau lebih baru.
+- Browser modern.
+- Folder aplikasi berada di C:\xampp8\htdocs\ujianalmiftah.
+
+2. Instalasi
+------------
+1. Salin folder proyek ke folder htdocs XAMPP.
+2. Jalankan Apache dan MySQL dari XAMPP Control Panel.
+3. Buka phpMyAdmin melalui http://localhost/phpmyadmin.
+4. Buat atau pilih database bernama sipu_mmu.
+5. Import file database.sql ke database tersebut.
+6. Periksa konfigurasi pada config/database.php:
+   - host: 127.0.0.1
+   - database: sipu_mmu
+   - user: root
+   - password: kosong (sesuaikan dengan instalasi lokal)
+7. Buka aplikasi melalui:
+   http://localhost/ujianalmiftah/
+
+3. Login
+--------
+Aplikasi akan mengarahkan pengguna ke halaman login. Setelah berhasil login,
+pengguna diarahkan ke dashboard berdasarkan perannya:
+
+- Admin: /admin/dashboard.php
+- MMU: /mmu/dashboard.php
+- Juri: /juri/dashboard.php
+
+Akun login sebaiknya dibuat atau diubah melalui menu pengguna di aplikasi.
+Jangan membagikan password kepada pengguna lain.
+
+4. Alur Penggunaan Admin
+------------------------
+1. Kelola data MMU atau madrasah.
+2. Kelola data murid.
+3. Kelola akun pengguna dan juri.
+4. Kelola kategori/model ujian.
+5. Atur penugasan juri kepada murid dan kategori ujian.
+6. Pantau hasil penilaian melalui rekap.
+7. Cetak atau unduh laporan bila diperlukan.
+
+5. Alur Penggunaan MMU
+----------------------
+1. Login menggunakan akun MMU.
+2. Periksa data murid dari MMU terkait.
+3. Tambah atau perbarui data murid sesuai kewenangan.
+4. Lihat rekap hasil ujian.
+5. Cetak laporan atau formulir yang tersedia.
+
+6. Alur Penggunaan Juri
+-----------------------
+1. Login menggunakan akun juri.
+2. Buka daftar penugasan.
+3. Pilih murid dan kategori ujian yang ditugaskan.
+4. Masukkan nilai dengan teliti.
+5. Simpan penilaian.
+6. Periksa kembali hasil input pada rekap atau daftar penilaian.
+
+7. Pemecahan Masalah Umum
+-------------------------
+- Database gagal tersambung:
+  Pastikan MySQL aktif, nama database benar, dan username/password pada
+  config/database.php sesuai dengan konfigurasi MySQL lokal.
+
+- Halaman tidak ditemukan:
+  Pastikan Apache aktif dan URL menggunakan /ujianalmiftah/.
+
+- Tidak dapat membuka halaman peran tertentu:
+  Pastikan login menggunakan akun dengan peran yang sesuai.
+
+- Data belum muncul:
+  Pastikan file database.sql sudah diimport dan data master yang diperlukan
+  sudah dibuat.
+
+8. Keamanan dan Cadangan Data
+-----------------------------
+- Ganti password akun bawaan atau akun awal setelah instalasi.
+- Buat cadangan database secara berkala melalui phpMyAdmin.
+- Jangan mengunggah file database atau password ke repositori publik.
+- Batasi akses ke folder uploads/lampiran sesuai kebutuhan.
+- Sebelum memperbarui aplikasi, lakukan backup database dan file proyek.
+
+9. Logout
+---------
+Gunakan menu Logout setelah selesai menggunakan aplikasi, terutama pada
+komputer bersama.
