@@ -16,6 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($username) || empty($password)) {
         $error = 'Username dan password wajib diisi.';
     } else {
+        ensureKorwilSchema($pdo);
         $stmt = $pdo->prepare("SELECT * FROM users WHERE username = ?");
         $stmt->execute([$username]);
         $user = $stmt->fetch();
@@ -25,6 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['username'] = $user['username'];
             $_SESSION['role'] = $user['role'];
             $_SESSION['mmu_id'] = $user['mmu_id'];
+            $_SESSION['korwil'] = $user['korwil'] ?? '';
             $_SESSION['nama_lengkap'] = $user['nama_lengkap'];
 
             header("Location: " . BASE_URL . "/{$user['role']}/dashboard.php");
@@ -81,7 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <div style="width:2.25rem;height:2.25rem;border-radius:0.5rem;background:rgba(123,228,149,0.15);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
                         <i class="ph ph-shield-check" style="color:#00CC99;font-size:1rem;"></i>
                     </div>
-                    <span style="font-size:0.875rem;color:rgba(207,244,210,0.85);">Multi-role: Admin, MMU, dan Juri</span>
+                    <span style="font-size:0.875rem;color:rgba(207,244,210,0.85);">Multi-role: Admin, Korwil, MMU, dan Juri</span>
                 </div>
             </div>
 

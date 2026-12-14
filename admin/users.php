@@ -3,6 +3,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 requireRole('admin');
+ensureKorwilSchema($pdo);
 
 // =====================================================
 // HANDLE IMPORT (Update nama/password from CSV)
@@ -51,9 +52,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $role         = $_POST['role'];
     $nama_lengkap = trim($_POST['nama_lengkap']);
     $mmu_id       = ($role === 'mmu') ? $_POST['mmu_id'] : null;
+    $korwil       = ($role === 'korwil') ? trim($_POST['korwil'] ?? '') : null;
+
+    if ($role === 'korwil' && $korwil === '') {
+        header("Location: " . BASE_URL . "/admin/users.php?error=korwil_required");
+        exit;
+    }
+
     try {
-        $stmt = $pdo->prepare("INSERT INTO users (username, password, role, mmu_id, nama_lengkap) VALUES (?, ?, ?, ?, ?)");
-        $stmt->execute([$username, $password, $role, $mmu_id, $nama_lengkap]);
+        $stmt = $pdo->prepare("INSERT INTO users (username, password, role, mmu_id, korwil, nama_lengkap) VALUES (?, ?, ?, ?, ?, ?)");
+        $stmt->execute([$username, $password, $role, $mmu_id, $korwil, $nama_lengkap]);
         header("Location: " . BASE_URL . "/admin/users.php?success=1");
     } catch(PDOException $e) {
         header("Location: " . BASE_URL . "/admin/users.php?error=username_exists");
@@ -69,13 +77,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $nama_lengkap = trim($_POST['nama_lengkap']);
     $username     = trim($_POST['username']);
     $new_pass     = trim($_POST['password'] ?? '');
+    $korwil_edit  = trim($_POST['korwil'] ?? '');
 
-    if ($new_pass !== '') {
-        $stmt = $pdo->prepare("UPDATE users SET nama_lengkap=?, username=?, password=? WHERE id=?");
-        $stmt->execute([$nama_lengkap, $username, password_hash($new_pass, PASSWORD_DEFAULT), $id]);
+    $roleStmt = $pdo->prepare("SELECT role FROM users WHERE id = ?");
+    $roleStmt->execute([$id]);
+    $targetRole = $roleStmt->fetchColumn();
+
+    if ($targetRole === 'korwil') {
+        if ($new_pass !== '') {
+            $stmt = $pdo->prepare("UPDATE users SET nama_lengkap=?, username=?, password=?, korwil=? WHERE id=?");
+            $stmt->execute([$nama_lengkap, $username, password_hash($new_pass, PASSWORD_DEFAULT), $korwil_edit, $id]);
+        } else {
+            $stmt = $pdo->prepare("UPDATE users SET nama_lengkap=?, username=?, korwil=? WHERE id=?");
+            $stmt->execute([$nama_lengkap, $username, $korwil_edit, $id]);
+        }
     } else {
-        $stmt = $pdo->prepare("UPDATE users SET nama_lengkap=?, username=? WHERE id=?");
-        $stmt->execute([$nama_lengkap, $username, $id]);
+        if ($new_pass !== '') {
+            $stmt = $pdo->prepare("UPDATE users SET nama_lengkap=?, username=?, password=? WHERE id=?");
+            $stmt->execute([$nama_lengkap, $username, password_hash($new_pass, PASSWORD_DEFAULT), $id]);
+        } else {
+            $stmt = $pdo->prepare("UPDATE users SET nama_lengkap=?, username=? WHERE id=?");
+            $stmt->execute([$nama_lengkap, $username, $id]);
+        }
     }
     header("Location: " . BASE_URL . "/admin/users.php?edited=1");
     exit;
@@ -135,13 +158,14 @@ $stmt->execute($params);
 $users = $stmt->fetchAll();
 
 $mmus = $pdo->query("SELECT id, nama_mmu FROM mmu ORDER BY nama_mmu ASC")->fetchAll();
+$korwils = $pdo->query("SELECT DISTINCT korwil FROM mmu WHERE korwil IS NOT NULL AND korwil != '' ORDER BY korwil ASC")->fetchAll(PDO::FETCH_COLUMN);
 ?>
 <?php require_once __DIR__ . '/../includes/header.php'; ?>
 
 <div class="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
     <div>
         <h2 class="text-2xl font-bold text-gray-800">Manajemen Pengguna</h2>
-        <p class="text-gray-500">Kelola akun Admin, Operator MMU, dan Juri.</p>
+        <p class="text-gray-500">Kelola akun Admin, Korwil, Operator MMU, dan Juri.</p>
     </div>
     <div class="flex flex-wrap gap-2">
         <button onclick="document.getElementById('modal-import').classList.remove('hidden')"
@@ -181,7 +205,9 @@ $mmus = $pdo->query("SELECT id, nama_mmu FROM mmu ORDER BY nama_mmu ASC")->fetch
 <?php if(isset($_GET['error'])): ?>
 <div class="mb-4 p-4 rounded-xl bg-red-50 border border-red-200 flex items-center gap-3">
     <i class="ph ph-warning-circle text-red-500 text-xl"></i>
-    <p class="text-sm text-red-600 font-medium">Gagal menambahkan pengguna. Username sudah digunakan.</p>
+    <p class="text-sm text-red-600 font-medium">
+        <?= $_GET['error'] === 'korwil_required' ? 'Gagal menambahkan pengguna. Nama Korwil wajib diisi untuk role Korwil.' : 'Gagal menambahkan pengguna. Username sudah digunakan.' ?>
+    </p>
 </div>
 <?php endif; ?>
 <?php if (!empty($import_results)): ?>
@@ -210,6 +236,7 @@ $mmus = $pdo->query("SELECT id, nama_mmu FROM mmu ORDER BY nama_mmu ASC")->fetch
             <select name="role" class="w-full px-3 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca text-sm">
                 <option value="">Semua Role</option>
                 <option value="admin"  <?= $role_filter==='admin'  ? 'selected' : '' ?>>Admin</option>
+                <option value="korwil" <?= $role_filter==='korwil' ? 'selected' : '' ?>>Korwil</option>
                 <option value="juri"   <?= $role_filter==='juri'   ? 'selected' : '' ?>>Juri</option>
                 <option value="mmu"    <?= $role_filter==='mmu'    ? 'selected' : '' ?>>Operator MMU</option>
             </select>
@@ -253,6 +280,13 @@ $mmus = $pdo->query("SELECT id, nama_mmu FROM mmu ORDER BY nama_mmu ASC")->fetch
                             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
                                 <i class="ph ph-shield-star mr-1"></i>Admin
                             </span>
+                        <?php elseif($u['role'] == 'korwil'): ?>
+                            <div class="flex flex-col gap-0.5">
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 w-max">
+                                    <i class="ph ph-map-pin-area mr-1"></i>Korwil
+                                </span>
+                                <span class="text-xs text-gray-500 pl-1">Wilayah: <?= htmlspecialchars($u['korwil'] ?? '-') ?></span>
+                            </div>
                         <?php elseif($u['role'] == 'juri'): ?>
                             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
                                 <i class="ph ph-user-check mr-1"></i>Juri Ujian
@@ -269,7 +303,7 @@ $mmus = $pdo->query("SELECT id, nama_mmu FROM mmu ORDER BY nama_mmu ASC")->fetch
                     <td class="py-3 px-4 text-right">
                         <div class="flex justify-end gap-2 items-center">
                             <!-- Edit button -->
-                            <button onclick="openEdit(<?= $u['id'] ?>, '<?= htmlspecialchars(addslashes($u['nama_lengkap'])) ?>', '<?= htmlspecialchars(addslashes($u['username'])) ?>')"
+                            <button onclick='openEdit(<?= $u["id"] ?>, <?= json_encode($u["nama_lengkap"]) ?>, <?= json_encode($u["username"]) ?>, <?= json_encode($u["role"]) ?>, <?= json_encode($u["korwil"] ?? "") ?>)'
                                     class="p-2 text-blue-500 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors" title="Edit">
                                 <i class="ph ph-pencil-simple text-base"></i>
                             </button>
@@ -325,8 +359,18 @@ $mmus = $pdo->query("SELECT id, nama_mmu FROM mmu ORDER BY nama_mmu ASC")->fetch
                 <select name="role" id="role-select" required class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca" onchange="toggleMmuSelect()">
                     <option value="juri">Juri Ujian</option>
                     <option value="mmu">Operator MMU</option>
+                    <option value="korwil">Koordinator Wilayah (Korwil)</option>
                     <option value="admin">Administrator</option>
                 </select>
+            </div>
+            <div id="korwil-select-container" class="hidden">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Wilayah Korwil</label>
+                <input type="text" name="korwil" id="korwil_input" list="korwil-datalist" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca" placeholder="Pilih atau ketik nama Korwil (misal: J-1)">
+                <datalist id="korwil-datalist">
+                    <?php foreach($korwils as $kw): ?>
+                    <option value="<?= htmlspecialchars($kw) ?>">
+                    <?php endforeach; ?>
+                </datalist>
             </div>
             <div id="mmu-select-container" class="hidden">
                 <label class="block text-sm font-medium text-gray-700 mb-1">Pilih Institusi MMU</label>
@@ -366,6 +410,10 @@ $mmus = $pdo->query("SELECT id, nama_mmu FROM mmu ORDER BY nama_mmu ASC")->fetch
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">Password Baru <span class="text-gray-400 font-normal text-xs">(kosongkan jika tidak diubah)</span></label>
                 <input type="password" name="password" id="edit-password" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca" placeholder="••••••">
+            </div>
+            <div id="edit-korwil-container" class="hidden">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Wilayah Korwil</label>
+                <input type="text" name="korwil" id="edit-korwil" list="korwil-datalist" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca" placeholder="Nama Korwil">
             </div>
             <div class="flex justify-end gap-3 pt-2">
                 <button type="button" onclick="document.getElementById('modal-edit').classList.add('hidden')" class="px-4 py-2 border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50">Batal</button>
@@ -414,6 +462,9 @@ function toggleMmuSelect() {
     const role = document.getElementById('role-select').value;
     const container = document.getElementById('mmu-select-container');
     const mmuInput = document.getElementById('mmu_id');
+    const korwilContainer = document.getElementById('korwil-select-container');
+    const korwilInput = document.getElementById('korwil_input');
+
     if (role === 'mmu') {
         container.classList.remove('hidden');
         mmuInput.required = true;
@@ -422,13 +473,33 @@ function toggleMmuSelect() {
         mmuInput.required = false;
         mmuInput.value = "";
     }
+
+    if (role === 'korwil') {
+        korwilContainer.classList.remove('hidden');
+        korwilInput.required = true;
+    } else {
+        korwilContainer.classList.add('hidden');
+        korwilInput.required = false;
+        korwilInput.value = "";
+    }
 }
 
-function openEdit(id, nama, username) {
+function openEdit(id, nama, username, role, korwil) {
     document.getElementById('edit-id').value = id;
     document.getElementById('edit-nama').value = nama;
     document.getElementById('edit-username').value = username;
     document.getElementById('edit-password').value = '';
+    const editKorwilContainer = document.getElementById('edit-korwil-container');
+    const editKorwilInput = document.getElementById('edit-korwil');
+    if (role === 'korwil') {
+        editKorwilContainer.classList.remove('hidden');
+        editKorwilInput.required = true;
+        editKorwilInput.value = korwil || '';
+    } else {
+        editKorwilContainer.classList.add('hidden');
+        editKorwilInput.required = false;
+        editKorwilInput.value = '';
+    }
     document.getElementById('modal-edit').classList.remove('hidden');
 }
 </script>

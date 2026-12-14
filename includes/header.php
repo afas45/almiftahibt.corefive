@@ -194,6 +194,24 @@ if (!defined('BASE_URL')) {
                 </a>
             </div>
 
+            <?php elseif($_SESSION['role'] == 'korwil'): ?>
+
+            <div class="nav-section">
+                <div class="nav-label sidebar-text">Menu Utama</div>
+                <a href="<?= BASE_URL ?>/korwil/dashboard.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'dashboard.php' ? 'active' : '' ?>">
+                    <i class="ph ph-squares-four"></i>
+                    <span class="sidebar-text">Dashboard</span>
+                </a>
+                <a href="<?= BASE_URL ?>/korwil/master_data.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'master_data.php' ? 'active' : '' ?>">
+                    <i class="ph ph-database"></i>
+                    <span class="sidebar-text">Data MMU & Juri</span>
+                </a>
+                <a href="<?= BASE_URL ?>/korwil/kebutuhan_juri.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'kebutuhan_juri.php' ? 'active' : '' ?>">
+                    <i class="ph ph-clipboard-text"></i>
+                    <span class="sidebar-text">Kebutuhan Juri</span>
+                </a>
+            </div>
+
             <?php endif; ?>
         </nav>
         
@@ -210,7 +228,12 @@ if (!defined('BASE_URL')) {
                 </div>
                 <div class="overflow-hidden sidebar-text">
                     <p class="text-sm font-semibold text-white truncate"><?= htmlspecialchars($_SESSION['nama_lengkap'] ?? 'User') ?></p>
-                    <p class="text-xs capitalize" style="color:rgba(255,255,255,0.4);"><?= htmlspecialchars($_SESSION['role'] ?? '') ?></p>
+                    <p class="text-xs capitalize" style="color:rgba(255,255,255,0.4);">
+                        <?= htmlspecialchars($_SESSION['role'] ?? '') ?>
+                        <?php if (($_SESSION['role'] ?? '') === 'korwil' && !empty($_SESSION['korwil'])): ?>
+                            &bull; <?= htmlspecialchars($_SESSION['korwil']) ?>
+                        <?php endif; ?>
+                    </p>
                 </div>
             </div>
             <a href="<?= BASE_URL ?>/logout.php" class="nav-link logout-link" style="color:rgba(239,68,68,0.7);">
