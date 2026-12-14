@@ -118,6 +118,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 }
 
 // =====================================================
+// HANDLE CLEAR ALL NON-ADMIN USERS
+// =====================================================
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'clear_non_admin') {
+    $stmt = $pdo->prepare("DELETE FROM users WHERE role <> 'admin' AND id <> ?");
+    $stmt->execute([(int)$_SESSION['user_id']]);
+    $deleted_count = $stmt->rowCount();
+    header("Location: " . BASE_URL . "/admin/users.php?cleared=1&count=" . $deleted_count);
+    exit;
+}
+
+// =====================================================
 // HANDLE EXPORT CSV
 // =====================================================
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
@@ -180,6 +191,13 @@ $korwils = $pdo->query("SELECT DISTINCT korwil FROM mmu WHERE korwil IS NOT NULL
                 class="btn-primary px-4 py-2 rounded-xl flex items-center font-medium shadow-md gap-2 text-sm">
             <i class="ph ph-user-plus text-lg"></i> Tambah Pengguna
         </button>
+        <form method="POST" action="" onsubmit="return confirm('PERINGATAN: Semua data pengguna selain Admin (Juri, Operator MMU, dan Korwil) beserta data penugasan terkait akan dihapus permanen. Akun Admin tidak akan terhapus. Lanjutkan?');" class="inline">
+            <input type="hidden" name="action" value="clear_non_admin">
+            <button type="submit"
+                    class="px-4 py-2 rounded-xl border border-red-200 text-red-600 bg-red-50 hover:bg-red-100 font-medium flex items-center gap-2 text-sm transition-all">
+                <i class="ph ph-trash text-lg"></i> Kosongkan Users
+            </button>
+        </form>
     </div>
 </div>
 
@@ -200,6 +218,14 @@ $korwils = $pdo->query("SELECT DISTINCT korwil FROM mmu WHERE korwil IS NOT NULL
 <div class="mb-4 p-4 rounded-xl bg-orange-50 border border-orange-200 flex items-center gap-3">
     <i class="ph ph-trash text-orange-500 text-xl"></i>
     <p class="text-sm text-orange-700 font-medium">Pengguna berhasil dihapus.</p>
+</div>
+<?php endif; ?>
+<?php if(isset($_GET['cleared'])): ?>
+<div class="mb-4 p-4 rounded-xl bg-orange-50 border border-orange-200 flex items-center gap-3">
+    <i class="ph ph-check-circle text-orange-500 text-xl"></i>
+    <p class="text-sm text-orange-700 font-medium">
+        Semua pengguna non-Admin berhasil dikosongkan (<strong><?= (int)($_GET['count'] ?? 0) ?></strong> akun dihapus). Akun Admin tetap dipertahankan.
+    </p>
 </div>
 <?php endif; ?>
 <?php if(isset($_GET['error'])): ?>
