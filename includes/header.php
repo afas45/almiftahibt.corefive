@@ -12,7 +12,7 @@ if (!defined('BASE_URL')) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SIPU-MMU | Sistem Informasi Penilaian Ujian</title>
+    <title>AlmiftahIBT | Sistem Informasi Penilaian Ujian</title>
     
     <!-- Script to apply theme before rendering to prevent flash -->
     <script>
@@ -83,9 +83,13 @@ if (!defined('BASE_URL')) {
                     <i class="ph ph-squares-four"></i>
                     <span class="sidebar-text">Dashboard</span>
                 </a>
-                <a href="<?= BASE_URL ?>/admin/master_data.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'master_data.php' ? 'active' : '' ?>">
-                    <i class="ph ph-database"></i>
-                    <span class="sidebar-text">Data MMU & Juri</span>
+                <a href="<?= BASE_URL ?>/admin/mmu.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'mmu.php' ? 'active' : '' ?>">
+                    <i class="ph ph-buildings"></i>
+                    <span class="sidebar-text">Data MMU</span>
+                </a>
+                <a href="<?= BASE_URL ?>/admin/juri.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'juri.php' ? 'active' : '' ?>">
+                    <i class="ph ph-gavel"></i>
+                    <span class="sidebar-text">Data Juri</span>
                 </a>
                 <a href="<?= BASE_URL ?>/admin/murid.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'murid.php' ? 'active' : '' ?>">
                     <i class="ph ph-users-three"></i>
@@ -93,7 +97,7 @@ if (!defined('BASE_URL')) {
                 </a>
                 <a href="<?= BASE_URL ?>/admin/kebutuhan_juri.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'kebutuhan_juri.php' ? 'active' : '' ?>">
                     <i class="ph ph-clipboard-text"></i>
-                    <span class="sidebar-text">Kebutuhan Juri</span>
+                    <span class="sidebar-text">Penugasan Juri</span>
                 </a>
                 <a href="<?= BASE_URL ?>/admin/penugasan.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'penugasan.php' ? 'active' : '' ?>">
                     <i class="ph ph-push-pin"></i>
@@ -202,13 +206,17 @@ if (!defined('BASE_URL')) {
                     <i class="ph ph-squares-four"></i>
                     <span class="sidebar-text">Dashboard</span>
                 </a>
-                <a href="<?= BASE_URL ?>/korwil/master_data.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'master_data.php' ? 'active' : '' ?>">
-                    <i class="ph ph-database"></i>
-                    <span class="sidebar-text">Data MMU & Juri</span>
+                <a href="<?= BASE_URL ?>/korwil/mmu.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'mmu.php' ? 'active' : '' ?>">
+                    <i class="ph ph-buildings"></i>
+                    <span class="sidebar-text">Data MMU</span>
+                </a>
+                <a href="<?= BASE_URL ?>/korwil/juri.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'juri.php' ? 'active' : '' ?>">
+                    <i class="ph ph-gavel"></i>
+                    <span class="sidebar-text">Data Juri</span>
                 </a>
                 <a href="<?= BASE_URL ?>/korwil/kebutuhan_juri.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'kebutuhan_juri.php' ? 'active' : '' ?>">
                     <i class="ph ph-clipboard-text"></i>
-                    <span class="sidebar-text">Kebutuhan Juri</span>
+                    <span class="sidebar-text">Penugasan Juri</span>
                 </a>
             </div>
 

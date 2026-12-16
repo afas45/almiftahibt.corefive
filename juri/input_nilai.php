@@ -3,6 +3,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 requireRole('juri');
+ensurePenilaianSchema($pdo);
 $juri_id = $_SESSION['user_id'];
 $penugasan_id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
 
@@ -24,15 +25,23 @@ if (!$penugasan) {
 
 $model_name = $penugasan['nama_model'];
 $is_almiftah = strpos($model_name, 'Al-Miftah') !== false;
+$form_error = '';
 
 // Handle Form Submit
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $saran_kritik = trim($_POST['saran_kritik']);
+    $saran_kritik = trim($_POST['saran_kritik'] ?? '');
     $kode_soal = trim($_POST['kode_soal'] ?? '');
-    
-    // Begin Transaction
-    $pdo->beginTransaction();
-    try {
+    $kehadiran = $_POST['kehadiran'] ?? 'H';
+    if (!in_array($kehadiran, ['H', 'A', 'I', 'S'], true)) {
+        $kehadiran = 'H';
+    }
+
+    if ($kehadiran === 'H' && $kode_soal === '') {
+        $form_error = 'Kode soal wajib diisi jika peserta hadir (H). Data nilai belum disimpan.';
+    } else {
+        // Begin Transaction
+        $pdo->beginTransaction();
+        try {
         // Cek apakah sudah ada penilaian sebelumnya
         $check_penilaian = $pdo->prepare("SELECT id FROM penilaian WHERE penugasan_id = ?");
         $check_penilaian->execute([$penugasan_id]);
@@ -57,8 +66,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             
             if ($existing_penilaian) {
                 // Update
-                $update_p = $pdo->prepare("UPDATE penilaian SET nilai_akhir = ?, waktu_input = CURRENT_TIMESTAMP WHERE id = ?");
-                $update_p->execute([$nilai_akhir, $existing_penilaian]);
+                $update_p = $pdo->prepare("UPDATE penilaian SET nilai_akhir = ?, kehadiran = ?, waktu_input = CURRENT_TIMESTAMP WHERE id = ?");
+                $update_p->execute([$nilai_akhir, $kehadiran, $existing_penilaian]);
                 
                 $update_a = $pdo->prepare("UPDATE nilai_almiftah SET kode_soal=?, q1_salah=?, q2_salah=?, q3_salah=?, q4_salah=?, q5_salah=?, q6_salah=?, q7_salah=?, q8_salah=?, q9_salah=?, q10_salah=?, total_kesalahan=? WHERE penilaian_id=?");
                 $params = array_merge([$kode_soal], $kesalahan, [$total_kesalahan, $existing_penilaian]);
@@ -66,8 +75,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 
             } else {
                 // Insert
-                $insert_p = $pdo->prepare("INSERT INTO penilaian (penugasan_id, nilai_akhir) VALUES (?, ?)");
-                $insert_p->execute([$penugasan_id, $nilai_akhir]);
+                $insert_p = $pdo->prepare("INSERT INTO penilaian (penugasan_id, nilai_akhir, kehadiran) VALUES (?, ?, ?)");
+                $insert_p->execute([$penugasan_id, $nilai_akhir, $kehadiran]);
                 $new_penilaian_id = $pdo->lastInsertId();
                 
                 $insert_a = $pdo->prepare("INSERT INTO nilai_almiftah (penilaian_id, kode_soal, q1_salah, q2_salah, q3_salah, q4_salah, q5_salah, q6_salah, q7_salah, q8_salah, q9_salah, q10_salah, total_kesalahan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -92,15 +101,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             
             if ($existing_penilaian) {
                 // Update
-                $update_p = $pdo->prepare("UPDATE penilaian SET nilai_akhir = ?, waktu_input = CURRENT_TIMESTAMP WHERE id = ?");
-                $update_p->execute([$nilai_akhir, $existing_penilaian]);
+                $update_p = $pdo->prepare("UPDATE penilaian SET nilai_akhir = ?, kehadiran = ?, waktu_input = CURRENT_TIMESTAMP WHERE id = ?");
+                $update_p->execute([$nilai_akhir, $kehadiran, $existing_penilaian]);
                 
                 $update_k = $pdo->prepare("UPDATE nilai_kitab SET kode_soal=?, skor_baca=?, skor_makna=?, skor_kedudukan=? WHERE penilaian_id=?");
                 $update_k->execute([$kode_soal, $skor_baca, $skor_makna, $skor_kedudukan, $existing_penilaian]);
             } else {
                 // Insert
-                $insert_p = $pdo->prepare("INSERT INTO penilaian (penugasan_id, nilai_akhir) VALUES (?, ?)");
-                $insert_p->execute([$penugasan_id, $nilai_akhir]);
+                $insert_p = $pdo->prepare("INSERT INTO penilaian (penugasan_id, nilai_akhir, kehadiran) VALUES (?, ?, ?)");
+                $insert_p->execute([$penugasan_id, $nilai_akhir, $kehadiran]);
                 $new_penilaian_id = $pdo->lastInsertId();
                 
                 $insert_k = $pdo->prepare("INSERT INTO nilai_kitab (penilaian_id, kode_soal, skor_baca, skor_makna, skor_kedudukan) VALUES (?, ?, ?, ?, ?)");
@@ -122,19 +131,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->commit();
         header("Location: " . BASE_URL . "/juri/penugasan.php?success=1");
         exit;
-    } catch(Exception $e) {
-        $pdo->rollBack();
-        die("Error: " . $e->getMessage());
+        } catch(Exception $e) {
+            $pdo->rollBack();
+            die("Error: " . $e->getMessage());
+        }
     }
 }
 
 // Ambil Data yang Sudah Ada (Jika edit)
 $existing_data = [];
+$existing_kehadiran = 'H';
 $saran_eksisting = "";
-if ($penugasan['status'] == 'sudah_dinilai') {
-    $getP = $pdo->prepare("SELECT id FROM penilaian WHERE penugasan_id = ?");
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $form_error !== '') {
+    $existing_kehadiran = $_POST['kehadiran'] ?? 'H';
+    if (!in_array($existing_kehadiran, ['H', 'A', 'I', 'S'], true)) {
+        $existing_kehadiran = 'H';
+    }
+    $existing_data['kode_soal'] = $_POST['kode_soal'] ?? '';
+    $saran_eksisting = $_POST['saran_kritik'] ?? '';
+    if ($is_almiftah) {
+        for ($i = 1; $i <= 10; $i++) {
+            $existing_data["q{$i}_salah"] = (int)($_POST["q{$i}_salah"] ?? 0);
+        }
+    } else {
+        $existing_data['skor_baca'] = $_POST['skor_baca'] ?? 0;
+        $existing_data['skor_makna'] = $_POST['skor_makna'] ?? 0;
+        $existing_data['skor_kedudukan'] = $_POST['skor_kedudukan'] ?? 0;
+    }
+} elseif ($penugasan['status'] == 'sudah_dinilai') {
+    $getP = $pdo->prepare("SELECT id, kehadiran FROM penilaian WHERE penugasan_id = ?");
     $getP->execute([$penugasan_id]);
-    $pid = $getP->fetchColumn();
+    $pRow = $getP->fetch();
+    $pid = $pRow ? $pRow['id'] : 0;
+    if ($pRow && !empty($pRow['kehadiran'])) {
+        $existing_kehadiran = $pRow['kehadiran'];
+    }
     
     if ($is_almiftah) {
         $getData = $pdo->prepare("SELECT * FROM nilai_almiftah WHERE penilaian_id = ?");
@@ -159,7 +190,7 @@ if ($penugasan['status'] == 'sudah_dinilai') {
 </div>
 
 <!-- Info Peserta Compact -->
-<div class="bg-gradient-to-br from-black-soft to-gray-800 rounded-2xl shadow-lg p-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-white relative overflow-hidden">
+<div class="bg-[#1B4965] rounded-2xl shadow-lg p-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-white relative overflow-hidden">
     <!-- Dekorasi Background -->
     <div class="absolute -right-5 -top-5 opacity-10 pointer-events-none">
         <i class="ph ph-user-circle text-8xl"></i>
@@ -187,13 +218,29 @@ if ($penugasan['status'] == 'sudah_dinilai') {
 
 <!-- Form Input -->
 <div>
-        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-            <form method="POST" action="">
+        <?php if ($form_error !== ''): ?>
+        <div class="mb-4 p-4 rounded-xl bg-red-50 border border-red-200 flex items-start shadow-sm">
+            <i class="ph ph-warning-circle text-red-500 text-xl mr-3 mt-0.5 shrink-0"></i>
+            <p class="text-sm text-red-700 font-semibold"><?= htmlspecialchars($form_error) ?></p>
+        </div>
+        <?php endif; ?>
 
-                <!-- Kode Soal -->
-                <div class="mb-6">
-                    <label class="block text-sm font-medium text-gray-700 mb-2"><i class="ph ph-barcode mr-1"></i> Kode Soal</label>
-                    <input type="text" name="kode_soal" value="<?= htmlspecialchars($existing_data['kode_soal'] ?? '') ?>" class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-sm" placeholder="Masukkan kode soal (opsional)">
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+            <form method="POST" action="" id="form-input-nilai">
+
+                <!-- Kode Soal & Kehadiran (Dipisah) -->
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-4 mb-6">
+                    <div class="md:col-span-4">
+                        <label class="block text-sm font-medium text-gray-700 mb-2" for="kode_soal">
+                            <i class="ph ph-barcode mr-1"></i> Kode Soal <span id="kode-soal-req-star" class="text-red-500 font-bold">*</span>
+                        </label>
+                        <input type="text" name="kode_soal" id="kode_soal" value="<?= htmlspecialchars($existing_data['kode_soal'] ?? '') ?>" class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-sm" placeholder="Masukkan kode soal">
+                        <p id="kode-soal-hint" class="text-xs text-red-500 mt-1 font-medium">Wajib diisi jika peserta hadir (H).</p>
+                    </div>
+                    <div class="md:col-span-8">
+                        <label class="block text-sm font-medium text-gray-700 mb-2"><i class="ph ph-check-square mr-1"></i> Kehadiran / Ket. (H, A, I, S)</label>
+                        <?= renderKehadiranChecklistInput($existing_kehadiran) ?>
+                    </div>
                 </div>
                 
                 <?php if($is_almiftah): ?>
@@ -259,15 +306,6 @@ if ($penugasan['status'] == 'sudah_dinilai') {
                                 <button type="button" onclick="changeKitab('skor_baca', 1)" class="w-9 h-9 rounded-lg bg-gray-200 hover:bg-gray-300 flex items-center justify-center text-gray-600 font-bold transition-colors">+</button>
                             </div>
                         </div>
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-2">Jml. Kesalahan Makna</label>
-                            <div class="flex items-center gap-2">
-                                <button type="button" onclick="changeKitab('skor_makna', -1)" class="w-9 h-9 rounded-lg bg-gray-200 hover:bg-gray-300 flex items-center justify-center text-gray-600 font-bold transition-colors">−</button>
-                                <input type="number" step="1" name="skor_makna" id="skor_makna" min="0" max="50" value="<?= $existing_data['skor_makna'] ?? '0' ?>" required class="flex-1 px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-lg font-medium kitab-inp text-center">
-                                <button type="button" onclick="changeKitab('skor_makna', 1)" class="w-9 h-9 rounded-lg bg-gray-200 hover:bg-gray-300 flex items-center justify-center text-gray-600 font-bold transition-colors">+</button>
-                            </div>
-                        </div>
-                        
                         <?php if($model_name != 'Baca Kitab 4'): ?>
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-2">Jml. Salah Kedudukan/I'rob</label>
@@ -278,6 +316,14 @@ if ($penugasan['status'] == 'sudah_dinilai') {
                             </div>
                         </div>
                         <?php endif; ?>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Jml. Kesalahan Makna</label>
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="changeKitab('skor_makna', -1)" class="w-9 h-9 rounded-lg bg-gray-200 hover:bg-gray-300 flex items-center justify-center text-gray-600 font-bold transition-colors">−</button>
+                                <input type="number" step="1" name="skor_makna" id="skor_makna" min="0" max="50" value="<?= $existing_data['skor_makna'] ?? '0' ?>" required class="flex-1 px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-lg font-medium kitab-inp text-center">
+                                <button type="button" onclick="changeKitab('skor_makna', 1)" class="w-9 h-9 rounded-lg bg-gray-200 hover:bg-gray-300 flex items-center justify-center text-gray-600 font-bold transition-colors">+</button>
+                            </div>
+                        </div>
                     </div>
                     
                     <div class="hidden bg-gray-50 rounded-xl p-4 mb-6 flex items-center justify-between border border-gray-200">
@@ -345,6 +391,55 @@ if ($penugasan['status'] == 'sudah_dinilai') {
     </div>
     
     <script>
+    (function () {
+        const form = document.getElementById('form-input-nilai');
+        const kodeInput = document.getElementById('kode_soal');
+        const reqStar = document.getElementById('kode-soal-req-star');
+        const hintEl = document.getElementById('kode-soal-hint');
+        const radios = document.querySelectorAll('input[name="kehadiran"]');
+
+        function getSelectedKehadiran() {
+            const checked = document.querySelector('input[name="kehadiran"]:checked');
+            return checked ? checked.value : 'H';
+        }
+
+        function syncKodeSoalRequirement() {
+            const isHadir = getSelectedKehadiran() === 'H';
+            if (kodeInput) {
+                kodeInput.required = isHadir;
+                kodeInput.placeholder = isHadir ? 'Wajib isi kode soal' : 'Masukkan kode soal (opsional)';
+            }
+            if (reqStar) reqStar.classList.toggle('hidden', !isHadir);
+            if (hintEl) {
+                hintEl.textContent = isHadir ? 'Wajib diisi jika peserta hadir (H).' : 'Opsional jika peserta berstatus A / I / S.';
+                hintEl.className = isHadir ? 'text-xs text-red-500 mt-1 font-medium' : 'text-xs text-gray-400 mt-1';
+            }
+        }
+
+        radios.forEach(r => r.addEventListener('change', syncKodeSoalRequirement));
+        syncKodeSoalRequirement();
+
+        if (form) {
+            form.addEventListener('submit', function (e) {
+                if (getSelectedKehadiran() === 'H' && kodeInput && kodeInput.value.trim() === '') {
+                    e.preventDefault();
+                    kodeInput.classList.add('border-red-500', 'ring-2', 'ring-red-200');
+                    kodeInput.focus();
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({
+                            icon: 'warning',
+                            title: 'Kode Soal Wajib Diisi',
+                            text: 'Peserta berstatus Hadir (H), sehingga Kode Soal wajib diisi sebelum menyimpan nilai.',
+                            confirmButtonColor: '#008C99'
+                        });
+                    } else {
+                        alert('Kode soal wajib diisi jika peserta hadir (H).');
+                    }
+                }
+            });
+        }
+    })();
+
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Enter') {
             // Jangan submit jika sedang mengetik di textarea

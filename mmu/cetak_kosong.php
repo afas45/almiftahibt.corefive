@@ -302,7 +302,8 @@ foreach ($murid_list as $m) {
                 <th rowspan="2" style="border:1px solid #000; padding:3px 4px; text-align:center; vertical-align:middle; width:24px;">JK</th>
                 <th colspan="10" style="border:1px solid #000; padding:2px; text-align:center; font-weight:700;">PERTANYAAN</th>
                 <th rowspan="2" style="border:1px solid #000; padding:3px 4px; text-align:center; vertical-align:middle; width:56px;">JUMLAH</th>
-                <th rowspan="2" style="border:1px solid #000; padding:3px 4px; text-align:center; vertical-align:middle; width:80px; font-size:8px; line-height:1.2;">KET<br>(Kode Soal/<br>A, I, S)</th>
+                <th rowspan="2" style="border:1px solid #000; padding:3px 3px; text-align:center; vertical-align:middle; width:46px; font-size:8px; line-height:1.2;">KODE<br>SOAL</th>
+                <th rowspan="2" style="border:1px solid #000; padding:3px 3px; text-align:center; vertical-align:middle; width:78px; font-size:8px; line-height:1.2;">KEHADIRAN<br>(H / A / I / S)</th>
             </tr>
             <tr>
                 <?php for($i=1; $i<=10; $i++): ?>
@@ -330,6 +331,7 @@ foreach ($murid_list as $m) {
                 <?php endfor; ?>
                 <td style="border:1px solid #000; padding:3px 1px;">&nbsp;</td>
                 <td style="border:1px solid #000; padding:3px 1px;">&nbsp;</td>
+                <td style="border:1px solid #000; padding:3px 3px; text-align:center; vertical-align:middle;"><?= $m ? renderPrintableKehadiranBoxes() : '&nbsp;' ?></td>
             </tr>
             <?php endfor; ?>
         </tbody>
@@ -341,12 +343,13 @@ foreach ($murid_list as $m) {
         <thead>
             <tr>
                 <th rowspan="2" style="border:1px solid #000; padding:3px 4px; text-align:center; vertical-align:middle; width:24px;">NO</th>
-                <th rowspan="2" style="border:1px solid #000; padding:3px 4px; text-align:center; vertical-align:middle; width:80px;">ID MURID</th>
-                <th rowspan="2" style="border:1px solid #000; padding:3px 6px; text-align:center; vertical-align:middle; font-weight:700; width:250px;">NAMA LENGKAP</th>
+                <th rowspan="2" style="border:1px solid #000; padding:3px 4px; text-align:center; vertical-align:middle; width:72px;">ID MURID</th>
+                <th rowspan="2" style="border:1px solid #000; padding:3px 6px; text-align:center; vertical-align:middle; font-weight:700; width:210px;">NAMA LENGKAP</th>
                 <th rowspan="2" style="border:1px solid #000; padding:3px 4px; text-align:center; vertical-align:middle; width:24px;">J/K</th>
                 <th colspan="<?= $is_kitab4 ? 2 : 3 ?>" style="border:1px solid #000; padding:2px; text-align:center; font-weight:700;">KESALAHAN</th>
-                <th rowspan="2" style="border:1px solid #000; padding:3px 4px; text-align:center; vertical-align:middle; width:56px;">JUMLAH</th>
-                <th rowspan="2" style="border:1px solid #000; padding:3px 4px; text-align:center; vertical-align:middle; width:80px; font-size:8px; line-height:1.2;">KET<br>(Kode Soal/<br>A, I, S)</th>
+                <th rowspan="2" style="border:1px solid #000; padding:3px 4px; text-align:center; vertical-align:middle; width:52px;">JUMLAH</th>
+                <th rowspan="2" style="border:1px solid #000; padding:3px 3px; text-align:center; vertical-align:middle; width:44px; font-size:8px; line-height:1.2;">KODE<br>SOAL</th>
+                <th rowspan="2" style="border:1px solid #000; padding:3px 3px; text-align:center; vertical-align:middle; width:76px; font-size:8px; line-height:1.2;">KEHADIRAN<br>(H / A / I / S)</th>
             </tr>
             <tr>
                 <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:60px;">LAFADZ</th>
@@ -378,6 +381,7 @@ foreach ($murid_list as $m) {
                 <td style="border:1px solid #000; padding:3px 1px;">&nbsp;</td>
                 <td style="border:1px solid #000; padding:3px 1px;">&nbsp;</td>
                 <td style="border:1px solid #000; padding:3px 1px;">&nbsp;</td>
+                <td style="border:1px solid #000; padding:3px 3px; text-align:center; vertical-align:middle;"><?= $m ? renderPrintableKehadiranBoxes() : '&nbsp;' ?></td>
             </tr>
             <?php endfor; ?>
         </tbody>

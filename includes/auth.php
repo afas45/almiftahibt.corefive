@@ -22,13 +22,236 @@ function ensureKorwilSchema(PDO $pdo) {
         if ($colRole && strpos($colRole['Type'], "'korwil'") === false) {
             $pdo->exec("ALTER TABLE users MODIFY COLUMN role ENUM('admin','mmu','juri','korwil') NOT NULL");
         }
-        $colKorwil = $pdo->query("SHOW COLUMNS FROM users LIKE 'korwil'")->fetch();
-        if (!$colKorwil) {
-            $pdo->exec("ALTER TABLE users ADD COLUMN korwil VARCHAR(100) NULL AFTER mmu_id");
+        $existingCols = $pdo->query("SHOW COLUMNS FROM users")->fetchAll(PDO::FETCH_COLUMN);
+        $needed = [
+            'korwil'             => "ALTER TABLE users ADD COLUMN korwil VARCHAR(100) NULL AFTER mmu_id",
+            'desa'               => "ALTER TABLE users ADD COLUMN desa VARCHAR(100) NULL AFTER alamat",
+            'kecamatan'          => "ALTER TABLE users ADD COLUMN kecamatan VARCHAR(100) NULL AFTER desa",
+            'kabupaten'          => "ALTER TABLE users ADD COLUMN kabupaten VARCHAR(100) NULL AFTER kecamatan",
+            'provinsi'           => "ALTER TABLE users ADD COLUMN provinsi VARCHAR(100) NULL AFTER kabupaten",
+            'rekening'           => "ALTER TABLE users ADD COLUMN rekening VARCHAR(100) NULL AFTER provinsi",
+            'nama_bank'          => "ALTER TABLE users ADD COLUMN nama_bank VARCHAR(100) NULL AFTER rekening",
+            'atas_nama_rekening' => "ALTER TABLE users ADD COLUMN atas_nama_rekening VARCHAR(150) NULL AFTER nama_bank",
+        ];
+        foreach ($needed as $col => $sql) {
+            if (!in_array($col, $existingCols, true)) {
+                $pdo->exec($sql);
+            }
         }
     } catch (PDOException $e) {
         // Ignore if database user lacks ALTER privilege; schema must be migrated manually.
     }
+}
+
+function ensurePenugasanJuriSchema(PDO $pdo) {
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+
+    try {
+        $existingCols = $pdo->query("SHOW COLUMNS FROM mmu")->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('tanggal_hijriyah', $existingCols, true)) {
+            $pdo->exec("ALTER TABLE mmu ADD COLUMN tanggal_hijriyah TEXT NULL AFTER kuota_juri");
+        }
+        if (!in_array('jam_ujian', $existingCols, true)) {
+            $pdo->exec("ALTER TABLE mmu ADD COLUMN jam_ujian VARCHAR(255) NULL AFTER tanggal_hijriyah");
+        }
+        $pdo->exec("CREATE TABLE IF NOT EXISTS mmu_jadwal_ujian (
+            id INT(11) NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            mmu_id INT(11) NOT NULL,
+            hari_ke INT(11) NOT NULL DEFAULT 1,
+            tanggal_hijriyah VARCHAR(100) NOT NULL,
+            jam_ujian VARCHAR(50) NULL,
+            KEY idx_mmu_jadwal (mmu_id),
+            CONSTRAINT fk_mmu_jadwal_mmu FOREIGN KEY (mmu_id) REFERENCES mmu (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    } catch (PDOException $e) {
+        // Ignore if database user lacks ALTER/CREATE privilege.
+    }
+}
+
+function getMmuSchedulesMap(PDO $pdo, array $mmuIds) {
+    $map = [];
+    if (empty($mmuIds)) return $map;
+    $placeholders = implode(',', array_fill(0, count($mmuIds), '?'));
+    $stmt = $pdo->prepare("SELECT id, mmu_id, hari_ke, tanggal_hijriyah, jam_ujian FROM mmu_jadwal_ujian WHERE mmu_id IN ($placeholders) ORDER BY hari_ke ASC, id ASC");
+    $stmt->execute(array_values($mmuIds));
+    foreach ($stmt->fetchAll() as $row) {
+        $map[(int)$row['mmu_id']][] = [
+            'hari_ke'          => (int)$row['hari_ke'],
+            'tanggal_hijriyah' => $row['tanggal_hijriyah'],
+            'jam_ujian'        => $row['jam_ujian'] ?? '',
+        ];
+    }
+    return $map;
+}
+
+function saveMmuSchedules(PDO $pdo, $mmuId, array $days, array $months, array $years, array $jams) {
+    $mmuId = (int)$mmuId;
+    $pdo->prepare("DELETE FROM mmu_jadwal_ujian WHERE mmu_id = ?")->execute([$mmuId]);
+
+    $rows = [];
+    $maxLen = max(count($days), count($months), count($years), count($jams));
+    $hariKe = 1;
+    $ins = $pdo->prepare("INSERT INTO mmu_jadwal_ujian (mmu_id, hari_ke, tanggal_hijriyah, jam_ujian) VALUES (?, ?, ?, ?)");
+
+    for ($i = 0; $i < $maxLen; $i++) {
+        $d = trim((string)($days[$i] ?? ''));
+        $m = trim((string)($months[$i] ?? ''));
+        $y = trim((string)($years[$i] ?? ''));
+        $j = trim((string)($jams[$i] ?? ''));
+
+        // Skip rows where day and month are both empty
+        if ($d === '' && $m === '') {
+            continue;
+        }
+        $tgl = buildTanggalHijriyah($d, $m, $y);
+        if ($tgl === '') {
+            continue;
+        }
+        $ins->execute([$mmuId, $hariKe, $tgl, $j !== '' ? $j : null]);
+        $rows[] = ['hari_ke' => $hariKe, 'tanggal_hijriyah' => $tgl, 'jam_ujian' => $j];
+        $hariKe++;
+    }
+
+    // Sync ringkasan ke tabel mmu agar pencarian & export tetap kompatibel
+    if (!empty($rows)) {
+        $tglList = array_column($rows, 'tanggal_hijriyah');
+        $jamList = array_values(array_unique(array_filter(array_column($rows, 'jam_ujian'))));
+        $tglSummary = implode(', ', $tglList);
+        $jamSummary = !empty($jamList) ? implode(', ', $jamList) : null;
+    } else {
+        $tglSummary = null;
+        $jamSummary = null;
+    }
+    $pdo->prepare("UPDATE mmu SET tanggal_hijriyah = ?, jam_ujian = ? WHERE id = ?")->execute([$tglSummary, $jamSummary, $mmuId]);
+}
+
+function ensurePenilaianSchema(PDO $pdo) {
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+
+    try {
+        $existingCols = $pdo->query("SHOW COLUMNS FROM penilaian")->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('kehadiran', $existingCols, true)) {
+            $pdo->exec("ALTER TABLE penilaian ADD COLUMN kehadiran ENUM('H','A','I','S') NOT NULL DEFAULT 'H' AFTER nilai_akhir");
+        }
+    } catch (PDOException $e) {
+        // Ignore if database user lacks ALTER privilege.
+    }
+}
+
+function renderKehadiranChecklistInput($selected = 'H') {
+    $selected = in_array($selected, ['H', 'A', 'I', 'S'], true) ? $selected : 'H';
+    $options = [
+        'H' => ['label' => 'Hadir', 'active' => 'peer-checked:bg-emerald-50 peer-checked:border-emerald-500 peer-checked:text-emerald-700 peer-checked:shadow-sm'],
+        'A' => ['label' => 'Alpa',  'active' => 'peer-checked:bg-red-50 peer-checked:border-red-500 peer-checked:text-red-700 peer-checked:shadow-sm'],
+        'I' => ['label' => 'Izin',  'active' => 'peer-checked:bg-blue-50 peer-checked:border-blue-500 peer-checked:text-blue-700 peer-checked:shadow-sm'],
+        'S' => ['label' => 'Sakit', 'active' => 'peer-checked:bg-amber-50 peer-checked:border-amber-500 peer-checked:text-amber-700 peer-checked:shadow-sm'],
+    ];
+    ob_start();
+    echo '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">';
+    foreach ($options as $code => $opt) {
+        $checked = ($selected === $code) ? 'checked' : '';
+        echo '<label class="cursor-pointer select-none">';
+        echo '<input type="radio" name="kehadiran" value="' . $code . '" ' . $checked . ' class="peer sr-only">';
+        echo '<div class="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50/70 text-gray-500 hover:bg-gray-100/80 transition-all ' . $opt['active'] . ' peer-checked:[&_.chk-box]:border-current peer-checked:[&_.chk-icon]:opacity-100">';
+        echo '<span class="chk-box w-4 h-4 rounded border border-gray-300 bg-white flex items-center justify-center text-[10px] font-bold shrink-0">';
+        echo '<i class="ph-bold ph-check chk-icon opacity-0 transition-opacity"></i>';
+        echo '</span>';
+        echo '<span class="text-sm font-semibold">' . $code . ' <span class="font-normal text-xs opacity-80">(' . $opt['label'] . ')</span></span>';
+        echo '</div>';
+        echo '</label>';
+    }
+    echo '</div>';
+    return ob_get_clean();
+}
+
+function renderPrintableKehadiranBoxes() {
+    $items = ['H', 'A', 'I', 'S'];
+    $html = '<span style="display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:8px;white-space:nowrap;">';
+    foreach ($items as $ch) {
+        $html .= '<span style="display:inline-flex;align-items:center;gap:1.5px;"><span style="display:inline-block;width:7px;height:7px;border:1px solid #000;vertical-align:middle;"></span>' . $ch . '</span>';
+    }
+    $html .= '</span>';
+    return $html;
+}
+
+function getHijriMonths() {
+    return [
+        'Muharram',
+        'Shafar',
+        'Rabiul Awal',
+        'Rabiul Akhir',
+        'Jumadil Awal',
+        'Jumadil Akhir',
+        'Rajab',
+        "Sya'ban",
+        'Ramadhan',
+        'Syawal',
+        "Dzulqa'dah",
+        'Dzulhijjah',
+    ];
+}
+
+function buildTanggalHijriyah($tgl, $bulan, $tahun) {
+    $t = trim((string)$tgl);
+    $b = trim((string)$bulan);
+    $y = trim((string)$tahun);
+    if ($t === '' && $b === '' && $y === '') return '';
+    $parts = [];
+    if ($t !== '') $parts[] = (string)((int)$t);
+    if ($b !== '') $parts[] = $b;
+    if ($y !== '') {
+        $parts[] = preg_match('/H$/i', $y) ? $y : $y . ' H';
+    }
+    return implode(' ', $parts);
+}
+
+function formatAlamatJuri($desa, $kecamatan, $kabupaten, $provinsi, $fallback = '') {
+    $stripAndProper = function ($val) {
+        $v = trim((string)$val);
+        if ($v === '') return '';
+        $v = preg_replace('/^(desa|kel\.?|kelurahan|kec\.?|kecamatan|kab\.?|kabupaten|prov\.?|provinsi)\s+/i', '', $v);
+        $v = trim($v);
+        if ($v === '') return '';
+        if (function_exists('mb_convert_case')) {
+            return mb_convert_case($v, MB_CASE_TITLE, 'UTF-8');
+        }
+        return ucwords(strtolower($v));
+    };
+
+    $parts = array_filter([
+        $stripAndProper($desa),
+        $stripAndProper($kecamatan),
+        $stripAndProper($kabupaten),
+        $stripAndProper($provinsi),
+    ], function ($item) {
+        return $item !== '';
+    });
+
+    return !empty($parts) ? implode(' ', $parts) : trim((string)$fallback);
+}
+
+function generateNextJuriUsername(PDO $pdo, $korwil, $minNumber = 1) {
+    $korwil = trim($korwil);
+    if ($korwil === '') return '';
+
+    $stmt = $pdo->prepare("SELECT username FROM users WHERE username LIKE ?");
+    $stmt->execute([$korwil . '%']);
+    $maxNum = 0;
+    $pattern = '/^' . preg_quote($korwil, '/') . '(\d+)$/';
+    foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $uname) {
+        if (preg_match($pattern, $uname, $m)) {
+            $num = (int)$m[1];
+            if ($num > $maxNum) {
+                $maxNum = $num;
+            }
+        }
+    }
+    $next = max($maxNum + 1, (int)$minNumber);
+    return $korwil . str_pad((string)$next, 2, '0', STR_PAD_LEFT);
 }
 
 function getKorwilName(PDO $pdo) {
@@ -40,6 +263,54 @@ function getKorwilName(PDO $pdo) {
         $_SESSION['korwil'] = $korwil;
     }
     return $korwil;
+}
+
+/**
+ * Hitung jumlah juri unik yang sudah ditugaskan pada suatu MMU.
+ */
+function getMmuAssignedJuriCount(PDO $pdo, $mmuId, $excludeJuriId = null) {
+    $mmuId = (int)$mmuId;
+    if ($excludeJuriId !== null) {
+        $stmt = $pdo->prepare("SELECT COUNT(DISTINCT juri_id) FROM kebutuhan_juri_detail WHERE mmu_id = ? AND juri_id != ?");
+        $stmt->execute([$mmuId, (int)$excludeJuriId]);
+    } else {
+        $stmt = $pdo->prepare("SELECT COUNT(DISTINCT juri_id) FROM kebutuhan_juri_detail WHERE mmu_id = ?");
+        $stmt->execute([$mmuId]);
+    }
+    return (int)$stmt->fetchColumn();
+}
+
+/**
+ * Validasi bahwa penugasan $juriId ke daftar $mmuIds tidak melebihi kuota_juri masing-masing MMU.
+ */
+function validateJuriMmuQuota(PDO $pdo, $juriId, array $mmuIds) {
+    $juriId = (int)$juriId;
+    $mmuIds = array_values(array_unique(array_filter(array_map('intval', $mmuIds), function ($v) {
+        return $v > 0;
+    })));
+    if (empty($mmuIds)) {
+        return ['ok' => true, 'full_mmus' => []];
+    }
+
+    $stmtMmu = $pdo->prepare("SELECT id, nama_mmu, kuota_juri FROM mmu WHERE id = ?");
+    $stmtCnt = $pdo->prepare("SELECT COUNT(DISTINCT juri_id) FROM kebutuhan_juri_detail WHERE mmu_id = ? AND juri_id != ?");
+    $fullMmus = [];
+
+    foreach ($mmuIds as $mid) {
+        $stmtMmu->execute([$mid]);
+        $mmuRow = $stmtMmu->fetch();
+        if (!$mmuRow) {
+            continue;
+        }
+        $kuota = max(0, (int)$mmuRow['kuota_juri']);
+        $stmtCnt->execute([$mid, $juriId]);
+        $otherCount = (int)$stmtCnt->fetchColumn();
+        if ($otherCount + 1 > $kuota) {
+            $fullMmus[] = $mmuRow['nama_mmu'] . ' (' . $otherCount . '/' . $kuota . ')';
+        }
+    }
+
+    return ['ok' => empty($fullMmus), 'full_mmus' => $fullMmus];
 }
 
 function requireRole($role) {

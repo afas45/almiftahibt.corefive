@@ -21,14 +21,14 @@ if ($type == 'murid') {
     fputcsv($output, ['Asal MMU', 'NIS', 'Nama Murid', 'Jenis Kelamin (L/P)', 'Kelas']);
     fputcsv($output, ['MMU Al-Miftah', '12345678', 'Ahmad Dani', 'L', '6']);
 } elseif ($type == 'mmu') {
-    fputcsv($output, ['Nama MMU', 'Ranting', 'Korwil']);
-    fputcsv($output, ['MMU Al-Miftah', 'Ranting A', 'Korwil 1']);
+    fputcsv($output, ['Nama MMU', 'Ranting', 'Korwil', 'Kuota Juri']);
+    fputcsv($output, ['MMU Al-Miftah', 'Ranting A', 'Korwil 1', '3']);
 } elseif ($type == 'juri') {
-    fputcsv($output, ['Username', 'Nama Lengkap', 'Alamat']);
-    fputcsv($output, ['juri_ahmad', 'Ahmad Juri', 'Jl. Pendidikan No. 1']);
+    fputcsv($output, ['Username', 'Nama Lengkap', 'Korwil', 'Desa', 'Kecamatan', 'Kabupaten', 'Provinsi', 'Nama Bank', 'No. Rekening', 'Atas Nama Rekening']);
+    fputcsv($output, ['J-101', 'Ahmad Juri', 'J-1', 'Desa Contoh', 'Kec. Contoh', 'Kab. Contoh', 'Jawa Timur', 'BRI', '1234567890', 'Ahmad Juri']);
 } elseif ($type == 'kebutuhan_juri') {
-    fputcsv($output, ['Nama MMU', 'Kuota Juri', 'Username Juri Ditugaskan (pisahkan dengan koma)']);
-    fputcsv($output, ['MMU Al-Miftah', '2', 'juri_ahmad, juri_budi']);
+    fputcsv($output, ['Nama MMU', 'Kuota Juri', 'Tanggal Hijriyah', 'Jam', 'Username Juri Ditugaskan (pisahkan dengan koma)']);
+    fputcsv($output, ['MMU Al-Miftah', '2', "15 Sya'ban 1448 H", '08:00 - 11:00 WIB', 'juri_ahmad, juri_budi']);
 }
 
 fclose($output);

@@ -139,7 +139,7 @@ $recent_grades = $recent_grades->fetchAll();
     </div>
 
     <!-- CTA Card -->
-    <div class="animate-in delay-3" style="border-radius:var(--radius-lg);padding:2rem;display:flex;flex-direction:column;justify-content:center;background:linear-gradient(135deg,#004C63,#008C99);position:relative;overflow:hidden;box-shadow:0 4px 12px rgba(32,80,114,0.3);">
+    <div class="animate-in delay-3" style="border-radius:var(--radius-lg);padding:2rem;display:flex;flex-direction:column;justify-content:center;background:#1B4965;position:relative;overflow:hidden;box-shadow:0 4px 12px rgba(27,73,101,0.22);">
         <!-- Decorative -->
         <div style="position:absolute;right:-3rem;top:-3rem;width:10rem;height:10rem;border-radius:50%;background:rgba(123,228,149,0.1);"></div>
         <div style="position:absolute;right:2rem;bottom:-2rem;width:6rem;height:6rem;border-radius:50%;background:rgba(86,197,150,0.08);"></div>

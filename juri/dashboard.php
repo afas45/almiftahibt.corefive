@@ -71,7 +71,7 @@ $progress = $total_tugas > 0 ? round(($tugas_selesai / $total_tugas) * 100) : 0;
         <span class="text-sm font-medium text-tosca"><?= $progress ?>% Selesai</span>
     </div>
     <div class="w-full bg-gray-200 rounded-full h-2.5">
-        <div class="bg-gradient-to-r from-tosca to-green h-2.5 rounded-full transition-all duration-1000 ease-out" style="width: <?= $progress ?>%"></div>
+        <div class="bg-tosca h-2.5 rounded-full transition-all duration-1000 ease-out" style="width: <?= $progress ?>%"></div>
     </div>
     <div class="mt-6 flex justify-end">
         <a href="<?= BASE_URL ?>/juri/penugasan.php" class="btn-primary px-6 py-2.5 rounded-xl text-sm font-medium shadow-md flex items-center">
