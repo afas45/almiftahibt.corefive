@@ -156,68 +156,94 @@ if (!defined('BASE_URL')) {
                     <i class="ph ph-users-four"></i>
                     <span class="sidebar-text">Manajemen Users</span>
                 </a>
+                <a href="<?= BASE_URL ?>/admin/akses_user.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'akses_user.php' ? 'active' : '' ?>">
+                    <i class="ph ph-shield-check"></i>
+                    <span class="sidebar-text">Akses User</span>
+                </a>
             </div>
 
             <?php elseif($_SESSION['role'] == 'mmu'): ?>
 
             <div class="nav-section">
                 <div class="nav-label sidebar-text">Menu Utama</div>
+                <?php if (!isset($pdo) || hasRolePermission($pdo, 'mmu.menu_dashboard')): ?>
                 <a href="<?= BASE_URL ?>/mmu/dashboard.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'dashboard.php' ? 'active' : '' ?>">
                     <i class="ph ph-squares-four"></i>
                     <span class="sidebar-text">Dashboard</span>
                 </a>
+                <?php endif; ?>
+                <?php if (!isset($pdo) || hasRolePermission($pdo, 'mmu.menu_murid')): ?>
                 <a href="<?= BASE_URL ?>/mmu/murid.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'murid.php' ? 'active' : '' ?>">
                     <i class="ph ph-users-three"></i>
                     <span class="sidebar-text">Data Murid</span>
                 </a>
+                <?php endif; ?>
+                <?php if (!isset($pdo) || hasRolePermission($pdo, 'mmu.menu_cetak')): ?>
                 <a href="<?= BASE_URL ?>/mmu/cetak_kosong.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'cetak_kosong.php' ? 'active' : '' ?>">
                     <i class="ph ph-printer"></i>
                     <span class="sidebar-text">Cetak Form Kosong</span>
                 </a>
+                <?php endif; ?>
+                <?php if (!isset($pdo) || hasRolePermission($pdo, 'mmu.menu_rekap')): ?>
                 <a href="<?= BASE_URL ?>/mmu/rekap.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'rekap.php' ? 'active' : '' ?>">
                     <i class="ph ph-chart-line-up"></i>
                     <span class="sidebar-text">Rekap Hasil Ujian</span>
                 </a>
+                <?php endif; ?>
             </div>
 
             <?php elseif($_SESSION['role'] == 'juri'): ?>
 
             <div class="nav-section">
                 <div class="nav-label sidebar-text">Menu Utama</div>
+                <?php if (!isset($pdo) || hasRolePermission($pdo, 'juri.menu_dashboard')): ?>
                 <a href="<?= BASE_URL ?>/juri/dashboard.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'dashboard.php' ? 'active' : '' ?>">
                     <i class="ph ph-squares-four"></i>
                     <span class="sidebar-text">Dashboard</span>
                 </a>
-                <a href="<?= BASE_URL ?>/juri/penugasan.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'penugasan.php' ? 'active' : '' ?>">
+                <?php endif; ?>
+                <?php if (!isset($pdo) || hasRolePermission($pdo, 'juri.menu_input_nilai')): ?>
+                <a href="<?= BASE_URL ?>/juri/penugasan.php" class="nav-link <?= in_array(basename($_SERVER['PHP_SELF']), ['penugasan.php', 'input_nilai.php'], true) ? 'active' : '' ?>">
                     <i class="ph ph-pencil-simple-line"></i>
                     <span class="sidebar-text">Input Nilai</span>
                 </a>
+                <?php endif; ?>
+                <?php if (!isset($pdo) || hasRolePermission($pdo, 'juri.menu_saran')): ?>
                 <a href="<?= BASE_URL ?>/juri/saran_lampiran.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'saran_lampiran.php' ? 'active' : '' ?>">
                     <i class="ph ph-note-pencil"></i>
                     <span class="sidebar-text">Saran & Lampiran</span>
                 </a>
+                <?php endif; ?>
             </div>
 
             <?php elseif($_SESSION['role'] == 'korwil'): ?>
 
             <div class="nav-section">
                 <div class="nav-label sidebar-text">Menu Utama</div>
+                <?php if (!isset($pdo) || hasRolePermission($pdo, 'korwil.menu_dashboard')): ?>
                 <a href="<?= BASE_URL ?>/korwil/dashboard.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'dashboard.php' ? 'active' : '' ?>">
                     <i class="ph ph-squares-four"></i>
                     <span class="sidebar-text">Dashboard</span>
                 </a>
+                <?php endif; ?>
+                <?php if (!isset($pdo) || hasRolePermission($pdo, 'korwil.menu_mmu')): ?>
                 <a href="<?= BASE_URL ?>/korwil/mmu.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'mmu.php' ? 'active' : '' ?>">
                     <i class="ph ph-buildings"></i>
                     <span class="sidebar-text">Data MMU</span>
                 </a>
+                <?php endif; ?>
+                <?php if (!isset($pdo) || hasRolePermission($pdo, 'korwil.menu_juri')): ?>
                 <a href="<?= BASE_URL ?>/korwil/juri.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'juri.php' ? 'active' : '' ?>">
                     <i class="ph ph-gavel"></i>
                     <span class="sidebar-text">Data Juri</span>
                 </a>
+                <?php endif; ?>
+                <?php if (!isset($pdo) || hasRolePermission($pdo, 'korwil.menu_penugasan')): ?>
                 <a href="<?= BASE_URL ?>/korwil/kebutuhan_juri.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'kebutuhan_juri.php' ? 'active' : '' ?>">
                     <i class="ph ph-clipboard-text"></i>
                     <span class="sidebar-text">Penugasan Juri</span>
                 </a>
+                <?php endif; ?>
             </div>
 
             <?php endif; ?>

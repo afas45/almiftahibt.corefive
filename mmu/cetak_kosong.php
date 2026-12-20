@@ -3,11 +3,13 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 requireRole('mmu');
+ensurePenugasanJuriSchema($pdo);
 $mmu_id = $_SESSION['mmu_id'];
 
 $kategori_id     = isset($_GET['kategori_id']) ? (int)$_GET['kategori_id'] : 0;
 $juri_id_filter  = isset($_GET['juri_id'])     ? (int)$_GET['juri_id']     : 0;
 $kelas_filter    = trim($_GET['kelas'] ?? '');
+$tanggal_filter  = trim($_GET['tanggal_ujian'] ?? '');
 $filter_type     = $_GET['filter_type'] ?? 'mmu';
 $tahun_pelajaran = trim($_GET['tahun_pelajaran'] ?? '1447-1448 H');
 $judul_ujian     = trim($_GET['judul_ujian'] ?? 'IMDA I');
@@ -16,6 +18,7 @@ $kategoris = $pdo->query("SELECT id, nama_model FROM kategori_ujian ORDER BY id"
 $kelas_list = $pdo->prepare("SELECT DISTINCT m.kelas FROM murid m JOIN penugasan p ON m.id = p.murid_id WHERE m.mmu_id = ? AND m.kelas IS NOT NULL AND m.kelas != '' ORDER BY m.kelas ASC");
 $kelas_list->execute([$mmu_id]);
 $kelas_list = $kelas_list->fetchAll(PDO::FETCH_COLUMN);
+$tanggal_list = getAvailableExamDates($pdo, $mmu_id);
 
 $juris_mmu = $pdo->prepare("SELECT DISTINCT u.id, u.nama_lengkap FROM users u JOIN penugasan p ON u.id = p.juri_id JOIN murid m ON p.murid_id = m.id WHERE m.mmu_id = ? ORDER BY u.nama_lengkap");
 $juris_mmu->execute([$mmu_id]);
@@ -34,8 +37,9 @@ $nama_juri_terpilih = '';
 
 $do_generate = $kategori_id > 0 && (
     $filter_type === 'mmu' ||
-    ($filter_type === 'juri'  && $juri_id_filter > 0) ||
-    ($filter_type === 'kelas' && $kelas_filter !== '')
+    ($filter_type === 'juri'    && $juri_id_filter > 0) ||
+    ($filter_type === 'kelas'   && $kelas_filter !== '') ||
+    ($filter_type === 'tanggal' && $tanggal_filter !== '')
 );
 
 if ($do_generate) {
@@ -58,6 +62,11 @@ if ($do_generate) {
     if ($filter_type === 'kelas' && $kelas_filter !== '') {
         $sql .= " AND m.kelas = ?";
         $params[] = $kelas_filter;
+    }
+    if ($tanggal_filter !== '') {
+        $dateClause = buildExamDateFilterClause($tanggal_filter, 'mmu');
+        $sql .= $dateClause['sql'];
+        $params = array_merge($params, $dateClause['params']);
     }
     $sql .= " ORDER BY m.jenis_kelamin ASC, m.nama_murid ASC";
     $stmt = $pdo->prepare($sql);
@@ -132,6 +141,7 @@ foreach ($murid_list as $m) {
                     <option value="mmu" <?= $filter_type=='mmu' ? 'selected' : '' ?>>Semua (Per MMU)</option>
                     <option value="juri" <?= $filter_type=='juri' ? 'selected' : '' ?>>Per Juri</option>
                     <option value="kelas" <?= $filter_type=='kelas' ? 'selected' : '' ?>>Per Kelas</option>
+                    <option value="tanggal" <?= $filter_type=='tanggal' ? 'selected' : '' ?>>Per Tanggal Ujian</option>
                 </select>
             </div>
         </div>
@@ -152,6 +162,17 @@ foreach ($murid_list as $m) {
                     <option value="">-- Pilih Kelas --</option>
                     <?php foreach($kelas_list as $kl): ?>
                         <option value="<?= htmlspecialchars($kl) ?>" <?= $kelas_filter == $kl ? 'selected' : '' ?>>Kelas <?= htmlspecialchars($kl) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div id="mmu-wrap-tanggal">
+                <label class="block text-xs font-semibold text-gray-600 mb-1">
+                    Tanggal Pelaksanaan Ujian <span id="mmu-tanggal-req-note" class="text-[11px] font-normal text-gray-400"><?= $filter_type === 'tanggal' ? '(Wajib)' : '(Opsional)' ?></span>
+                </label>
+                <select name="tanggal_ujian" id="mmu_tanggal_ujian_select" <?= $filter_type === 'tanggal' ? 'required' : '' ?> class="w-full px-3 py-1.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-sm">
+                    <option value="">-- Semua Tanggal --</option>
+                    <?php foreach($tanggal_list as $tgl): ?>
+                        <option value="<?= htmlspecialchars($tgl) ?>" <?= $tanggal_filter === $tgl ? 'selected' : '' ?>><?= htmlspecialchars($tgl) ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>
@@ -498,6 +519,16 @@ function toggleMMUFilters() {
     const type = document.getElementById('mmu_filter_type_select').value;
     document.getElementById('mmu-wrap-juri').classList.toggle('hidden',  type !== 'juri');
     document.getElementById('mmu-wrap-kelas').classList.toggle('hidden', type !== 'kelas');
+
+    const tglSel = document.getElementById('mmu_tanggal_ujian_select');
+    const tglNote = document.getElementById('mmu-tanggal-req-note');
+    if (tglSel) {
+        tglSel.required = (type === 'tanggal');
+    }
+    if (tglNote) {
+        tglNote.textContent = (type === 'tanggal') ? '(Wajib)' : '(Opsional)';
+        tglNote.className = (type === 'tanggal') ? 'text-[11px] font-semibold text-red-500' : 'text-[11px] font-normal text-gray-400';
+    }
 }
 
 function applyLogo(base64, filename) {

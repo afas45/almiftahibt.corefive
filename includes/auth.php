@@ -1,5 +1,6 @@
 <?php
 session_start();
+require_once __DIR__ . '/role_permissions.php';
 
 function isLoggedIn() {
     return isset($_SESSION['user_id']);
@@ -209,6 +210,83 @@ function buildTanggalHijriyah($tgl, $bulan, $tahun) {
     return implode(' ', $parts);
 }
 
+/**
+ * Ambil daftar tanggal pelaksanaan ujian Hijriyah unik dari jadwal Penugasan Juri, terurut kronologis.
+ */
+function getAvailableExamDates(PDO $pdo, $mmuId = null) {
+    ensurePenugasanJuriSchema($pdo);
+    $datesMap = [];
+
+    if ($mmuId !== null && (int)$mmuId > 0) {
+        $st = $pdo->prepare("SELECT DISTINCT tanggal_hijriyah FROM mmu_jadwal_ujian WHERE mmu_id = ? AND tanggal_hijriyah IS NOT NULL AND tanggal_hijriyah != ''");
+        $st->execute([(int)$mmuId]);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $d) {
+            $d = trim((string)$d);
+            if ($d !== '') $datesMap[$d] = true;
+        }
+        $st2 = $pdo->prepare("SELECT tanggal_hijriyah FROM mmu WHERE id = ? AND tanggal_hijriyah IS NOT NULL AND tanggal_hijriyah != ''");
+        $st2->execute([(int)$mmuId]);
+        $rawList = $st2->fetchAll(PDO::FETCH_COLUMN);
+    } else {
+        $st = $pdo->query("SELECT DISTINCT tanggal_hijriyah FROM mmu_jadwal_ujian WHERE tanggal_hijriyah IS NOT NULL AND tanggal_hijriyah != ''");
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $d) {
+            $d = trim((string)$d);
+            if ($d !== '') $datesMap[$d] = true;
+        }
+        $rawList = $pdo->query("SELECT DISTINCT tanggal_hijriyah FROM mmu WHERE tanggal_hijriyah IS NOT NULL AND tanggal_hijriyah != ''")->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    foreach ($rawList as $raw) {
+        foreach (preg_split('/[,;|]/', (string)$raw) as $part) {
+            $p = trim($part);
+            if ($p !== '') $datesMap[$p] = true;
+        }
+    }
+
+    $dates = array_keys($datesMap);
+    $months = getHijriMonths();
+    $parseSortKey = function ($str) use ($months) {
+        $day = 99;
+        if (preg_match('/^(\d{1,2})\b/', $str, $m)) {
+            $day = (int)$m[1];
+        }
+        $year = 9999;
+        if (preg_match('/(\d{4})\s*H?$/i', $str, $m)) {
+            $year = (int)$m[1];
+        }
+        $monthIdx = 99;
+        foreach ($months as $idx => $mName) {
+            if (stripos($str, $mName) !== false) {
+                $monthIdx = $idx + 1;
+                break;
+            }
+        }
+        return sprintf('%04d-%02d-%02d-%s', $year, $monthIdx, $day, strtolower($str));
+    };
+
+    usort($dates, function ($a, $b) use ($parseSortKey) {
+        return strcmp($parseSortKey($a), $parseSortKey($b));
+    });
+
+    return $dates;
+}
+
+/**
+ * Bangun klausa SQL & parameter filter tanggal pelaksanaan ujian untuk tabel `mmu`.
+ */
+function buildExamDateFilterClause($tanggalFilter, $mmuAlias = 'mmu') {
+    $tgl = trim((string)$tanggalFilter);
+    if ($tgl === '') {
+        return ['sql' => '', 'params' => []];
+    }
+    $sql = " AND (
+        EXISTS (SELECT 1 FROM mmu_jadwal_ujian mj WHERE mj.mmu_id = {$mmuAlias}.id AND TRIM(mj.tanggal_hijriyah) = ?)
+        OR TRIM(COALESCE({$mmuAlias}.tanggal_hijriyah, '')) = ?
+        OR FIND_IN_SET(?, REPLACE(REPLACE(COALESCE({$mmuAlias}.tanggal_hijriyah, ''), ', ', ','), ' ,', ',')) > 0
+    )";
+    return ['sql' => $sql, 'params' => [$tgl, $tgl, $tgl]];
+}
+
 function formatAlamatJuri($desa, $kecamatan, $kabupaten, $provinsi, $fallback = '') {
     $stripAndProper = function ($val) {
         $v = trim((string)$val);
@@ -316,8 +394,10 @@ function validateJuriMmuQuota(PDO $pdo, $juriId, array $mmuIds) {
 function requireRole($role) {
     requireLogin();
     if ($_SESSION['role'] !== $role) {
-        // Redirect to their respective dashboard if they try to access wrong role page
-        if ($_SESSION['role'] == 'admin') {
+        global $pdo;
+        if (isset($pdo) && $pdo instanceof PDO) {
+            header("Location: " . getFirstAllowedUrlForRole($pdo, $_SESSION['role']));
+        } elseif ($_SESSION['role'] == 'admin') {
             header("Location: " . BASE_URL . "/admin/dashboard.php");
         } elseif ($_SESSION['role'] == 'mmu') {
             header("Location: " . BASE_URL . "/mmu/dashboard.php");

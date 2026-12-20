@@ -3,7 +3,7 @@ require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/auth.php';
 
 if (isLoggedIn()) {
-    header("Location: " . BASE_URL . "/{$_SESSION['role']}/dashboard.php");
+    header("Location: " . getFirstAllowedUrlForRole($pdo, $_SESSION['role']));
     exit;
 }
 
@@ -118,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['korwil'] = $user['korwil'] ?? '';
                 $_SESSION['nama_lengkap'] = $user['nama_lengkap'];
 
-                header("Location: " . BASE_URL . "/{$user['role']}/dashboard.php");
+                header("Location: " . getFirstAllowedUrlForRole($pdo, $user['role']));
                 exit;
             } else {
                 $error = 'Username atau password salah.';
