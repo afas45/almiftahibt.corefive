@@ -3,6 +3,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 requireRole('admin');
+ensureKategoriUjianSchema($pdo);
 
 $kategori_filter = isset($_GET['kategori_id']) ? (int)$_GET['kategori_id'] : 0;
 $mmu_filter = isset($_GET['mmu_id']) ? (int)$_GET['mmu_id'] : 0;

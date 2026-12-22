@@ -128,6 +128,52 @@ function saveMmuSchedules(PDO $pdo, $mmuId, array $days, array $months, array $y
     $pdo->prepare("UPDATE mmu SET tanggal_hijriyah = ?, jam_ujian = ? WHERE id = ?")->execute([$tglSummary, $jamSummary, $mmuId]);
 }
 
+function ensureKategoriUjianSchema(PDO $pdo) {
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+
+    try {
+        $stmt = $pdo->prepare("SELECT id FROM kategori_ujian WHERE LOWER(TRIM(nama_model)) = LOWER(?)");
+        $stmt->execute(['Al-Miftah 3 Fasal']);
+        if (!$stmt->fetchColumn()) {
+            $ins = $pdo->prepare("INSERT INTO kategori_ujian (nama_model, deskripsi) VALUES (?, ?)");
+            $ins->execute(['Al-Miftah 3 Fasal', 'Ujian Al-Miftah 3 Fasal Kelas 4 (Baca Lafadz, Kedudukan, Pertanyaan)']);
+        }
+    } catch (PDOException $e) {
+        // Ignore if database user lacks INSERT privilege.
+    }
+}
+
+function isAlMiftah3Fasal($modelName) {
+    return stripos(trim((string)$modelName), '3 Fasal') !== false;
+}
+
+function isAlMiftah10Soal($modelName) {
+    return !isAlMiftah3Fasal($modelName) && stripos(trim((string)$modelName), 'Al-Miftah') !== false;
+}
+
+function hitungNilaiAlMiftah3Fasal($salahLafadz, $salahKedudukan, $salahPertanyaan) {
+    $lafadz     = max(0, (float)$salahLafadz);
+    $kedudukan  = max(0, (float)$salahKedudukan);
+    $pertanyaan = max(0, (float)$salahPertanyaan);
+
+    $totalKesalahanPertanyaan = $pertanyaan + $kedudukan;
+    $nilaiLafadz              = 50 - ($lafadz * 2);
+    $nilaiPertanyaan          = 50 - ($totalKesalahanPertanyaan * 2);
+    $totalNilai               = $nilaiLafadz + $nilaiPertanyaan;
+    if ($totalNilai < 0) {
+        $totalNilai = 0;
+    }
+
+    return [
+        'total_kesalahan_pertanyaan' => $totalKesalahanPertanyaan,
+        'nilai_lafadz'               => $nilaiLafadz,
+        'nilai_pertanyaan'           => $nilaiPertanyaan,
+        'nilai_akhir'                => $totalNilai,
+    ];
+}
+
 function ensurePenilaianSchema(PDO $pdo) {
     static $checked = false;
     if ($checked) return;

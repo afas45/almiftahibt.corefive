@@ -3,6 +3,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 requireRole('admin');
+ensureKategoriUjianSchema($pdo);
 
 // Handle actions (Add/Edit/Delete/Auto-Generate)
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -25,6 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $target_kategori_ids = [];
             if (preg_match('/\b(4|IV)\b/i', $kelas) || strpos($kelas, '4') !== false) {
                 if (isset($kategori_map['Al-Miftah 4'])) $target_kategori_ids[] = $kategori_map['Al-Miftah 4'];
+                if (isset($kategori_map['Al-Miftah 3 Fasal'])) $target_kategori_ids[] = $kategori_map['Al-Miftah 3 Fasal'];
                 if (isset($kategori_map['Baca Kitab 4'])) $target_kategori_ids[] = $kategori_map['Baca Kitab 4'];
             } elseif (preg_match('/\b(5|V)\b/i', $kelas) && !preg_match('/\b(6|VI)\b/i', $kelas)) {
                 if (isset($kategori_map['Baca Kitab 5'])) $target_kategori_ids[] = $kategori_map['Baca Kitab 5'];
@@ -65,7 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (isset($_POST['action']) && $_POST['action'] == 'auto_generate') {
         // ==========================================================
         // AUTO-GENERATE PENUGASAN BERDASARKAN PLOT JURI & KELAS MURID
-        // Kelas 4 / IV : Al-Miftah 4 & Baca Kitab 4
+        // Kelas 4 / IV : Al-Miftah 4, Al-Miftah 3 Fasal & Baca Kitab 4
         // Kelas 5 / V  : Baca Kitab 5
         // Kelas 6 / VI : Baca Kitab 6
         // ==========================================================
@@ -76,6 +78,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $kategori_map = [];
         foreach ($kategoris_all as $kat) {
             $kategori_map[trim($kat['nama_model'])] = (int)$kat['id'];
+        }
+
+        // Ambil juri eksisting dari kategori Al-Miftah 4 agar Al-Miftah 3 Fasal mengikuti plotting Al-Miftah 4
+        $alm4_id = $kategori_map['Al-Miftah 4'] ?? 0;
+        $alm3_fasal_id = $kategori_map['Al-Miftah 3 Fasal'] ?? 0;
+        $alm4_juri_by_murid = [];
+        if ($alm4_id > 0) {
+            $st_alm4 = $pdo->prepare("SELECT murid_id, juri_id FROM penugasan WHERE kategori_ujian_id = ?");
+            $st_alm4->execute([$alm4_id]);
+            foreach ($st_alm4->fetchAll() as $r4) {
+                $alm4_juri_by_murid[(int)$r4['murid_id']] = (int)$r4['juri_id'];
+            }
         }
 
         // Ambil semua MMU yang sudah punya plot juri
@@ -120,11 +134,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 if ($kategori_opt !== 'auto' && is_numeric($kategori_opt) && (int)$kategori_opt > 0) {
                     // Jika admin memilih 1 kategori spesifik
-                    $target_kategori_ids = [(int)$kategori_opt];
+                    $katOptInt = (int)$kategori_opt;
+                    if ($alm3_fasal_id > 0 && $katOptInt === $alm3_fasal_id) {
+                        if (!(preg_match('/\b(4|IV)\b/i', $kelas) || strpos($kelas, '4') !== false)) {
+                            continue;
+                        }
+                    }
+                    $target_kategori_ids = [$katOptInt];
                 } else {
                     // Otomatis sesuai Aturan Kelas:
                     if (preg_match('/\b(4|IV)\b/i', $kelas) || strpos($kelas, '4') !== false) {
                         if (isset($kategori_map['Al-Miftah 4'])) $target_kategori_ids[] = $kategori_map['Al-Miftah 4'];
+                        if (isset($kategori_map['Al-Miftah 3 Fasal'])) $target_kategori_ids[] = $kategori_map['Al-Miftah 3 Fasal'];
                         if (isset($kategori_map['Baca Kitab 4'])) $target_kategori_ids[] = $kategori_map['Baca Kitab 4'];
                     } elseif (preg_match('/\b(5|V)\b/i', $kelas) && !preg_match('/\b(6|VI)\b/i', $kelas)) {
                         if (isset($kategori_map['Baca Kitab 5'])) $target_kategori_ids[] = $kategori_map['Baca Kitab 5'];
@@ -133,9 +154,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
 
-                // Pick ONE juri for this student for all their categories
-                $juri_id = $juri_ids[$index_counter % $juri_count];
+                // Pick ONE juri for this student (ikuti plotting Al-Miftah 4 jika sudah ada)
+                $round_robin_juri = $juri_ids[$index_counter % $juri_count];
                 $index_counter++;
+                $juri_id = $alm4_juri_by_murid[(int)$murid_id] ?? $round_robin_juri;
 
                 foreach ($target_kategori_ids as $kat_id) {
                     // Cek penugasan agar murid tidak diplot ke juri lain untuk kategori yang sama
@@ -572,10 +594,10 @@ $mmus_list = $pdo->query("SELECT id, nama_mmu FROM mmu ORDER BY nama_mmu")->fetc
             <div class="mb-4 p-4 bg-blue-50 border border-blue-100 rounded-xl">
                 <h4 class="text-sm font-bold text-blue-800 mb-2"><i class="ph ph-info mr-1"></i> Aturan Plotting Berdasarkan Kelas:</h4>
                 <ul class="text-xs text-blue-700 space-y-1.5 list-disc ml-4">
-                    <li><strong>Kelas 4 / IV</strong> ➔ Di-plot untuk <strong>Al-Miftah 4</strong> & <strong>Baca Kitab 4</strong></li>
+                    <li><strong>Kelas 4 / IV</strong> ➔ Di-plot untuk <strong>Al-Miftah 4</strong>, <strong>Al-Miftah 3 Fasal</strong> &amp; <strong>Baca Kitab 4</strong></li>
                     <li><strong>Kelas 5 / V</strong> ➔ Di-plot untuk <strong>Baca Kitab 5</strong></li>
                     <li><strong>Kelas 6 / VI</strong> ➔ Di-plot untuk <strong>Baca Kitab 6</strong></li>
-                    <li>Pembagian juri dilakukan merata (round-robin) sesuai plot di Kebutuhan Juri.</li>
+                    <li>Pembagian juri dilakukan merata (round-robin) sesuai plot di Kebutuhan Juri &amp; mengikuti plotting Al-Miftah 4.</li>
                 </ul>
             </div>
 

@@ -23,7 +23,8 @@ if (!$penugasan) {
 }
 
 $model_name = $penugasan['nama_model'];
-$is_almiftah = strpos($model_name, 'Al-Miftah') !== false;
+$is_almiftah_3_fasal = isAlMiftah3Fasal($model_name);
+$is_almiftah = isAlMiftah10Soal($model_name);
 $form_error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -79,7 +80,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $skor_makna = (float)$_POST['skor_makna'];
             $skor_kedudukan = isset($_POST['skor_kedudukan']) ? (float)$_POST['skor_kedudukan'] : null;
             
-            if ($model_name == 'Baca Kitab 4') {
+            if ($is_almiftah_3_fasal) {
+                $calc3 = hitungNilaiAlMiftah3Fasal($skor_baca, $skor_kedudukan ?? 0, $skor_makna);
+                $nilai_akhir = $calc3['nilai_akhir'];
+            } elseif ($model_name == 'Baca Kitab 4') {
                 $nilai_akhir = 100 - ($skor_baca * 3) - ($skor_makna * 3);
             } else {
                 $nilai_akhir = 100 - ($skor_baca * 3) - ($skor_makna * 3) - ($skor_kedudukan * 10);
@@ -277,10 +281,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $form_error !== '') {
                     </script>
                     
                 <?php else: ?>
-                    <h4 class="font-bold text-gray-800 mb-4 border-b border-gray-100 pb-2 flex items-center"><i class="ph ph-book-open text-tosca mr-2 text-xl"></i> Aspek Penilaian Kitab</h4>
+                    <h4 class="font-bold text-gray-800 mb-4 border-b border-gray-100 pb-2 flex items-center">
+                        <i class="ph ph-book-open text-tosca mr-2 text-xl"></i>
+                        <?= $is_almiftah_3_fasal ? 'Aspek Penilaian Al-Miftah 3 Fasal' : 'Aspek Penilaian Kitab' ?>
+                    </h4>
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-2">Jml. Kesalahan Baca</label>
+                            <label class="block text-sm font-medium text-gray-700 mb-2"><?= $is_almiftah_3_fasal ? 'Jml. Kesalahan Baca Lafadz' : 'Jml. Kesalahan Baca' ?></label>
                             <div class="flex items-center gap-2">
                                 <button type="button" onclick="changeKitab('skor_baca', -1)" class="w-9 h-9 rounded-lg bg-gray-200 hover:bg-gray-300 flex items-center justify-center text-gray-600 font-bold transition-colors">−</button>
                                 <input type="number" step="1" name="skor_baca" id="skor_baca" min="0" max="50" value="<?= $existing_data['skor_baca'] ?? '0' ?>" required class="flex-1 px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-lg font-medium kitab-inp text-center">
@@ -289,7 +296,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $form_error !== '') {
                         </div>
                         <?php if($model_name != 'Baca Kitab 4'): ?>
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-2">Jml. Salah Kedudukan/I'rob</label>
+                            <label class="block text-sm font-medium text-gray-700 mb-2"><?= $is_almiftah_3_fasal ? 'Jml. Kesalahan Kedudukan' : "Jml. Salah Kedudukan/I'rob" ?></label>
                             <div class="flex items-center gap-2">
                                 <button type="button" onclick="changeKitab('skor_kedudukan', -1)" class="w-9 h-9 rounded-lg bg-gray-200 hover:bg-gray-300 flex items-center justify-center text-gray-600 font-bold transition-colors">−</button>
                                 <input type="number" step="1" name="skor_kedudukan" id="skor_kedudukan" min="0" max="50" value="<?= $existing_data['skor_kedudukan'] ?? '0' ?>" required class="flex-1 px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-lg font-medium kitab-inp text-center">
@@ -298,7 +305,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $form_error !== '') {
                         </div>
                         <?php endif; ?>
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-2">Jml. Kesalahan Makna</label>
+                            <label class="block text-sm font-medium text-gray-700 mb-2"><?= $is_almiftah_3_fasal ? 'Jml. Kesalahan Pertanyaan' : 'Jml. Kesalahan Makna' ?></label>
                             <div class="flex items-center gap-2">
                                 <button type="button" onclick="changeKitab('skor_makna', -1)" class="w-9 h-9 rounded-lg bg-gray-200 hover:bg-gray-300 flex items-center justify-center text-gray-600 font-bold transition-colors">−</button>
                                 <input type="number" step="1" name="skor_makna" id="skor_makna" min="0" max="50" value="<?= $existing_data['skor_makna'] ?? '0' ?>" required class="flex-1 px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-lg font-medium kitab-inp text-center">
@@ -306,7 +313,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $form_error !== '') {
                             </div>
                         </div>
                     </div>
-                    
+
                     <div class="hidden bg-gray-50 rounded-xl p-4 mb-6 flex items-center justify-between border border-gray-200">
                         <span class="font-medium text-gray-600">Simulasi Rata-rata:</span>
                         <div class="text-right">
@@ -326,13 +333,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $form_error !== '') {
                         }
                         const inputs = document.querySelectorAll('.kitab-inp');
                         const isKitab4 = <?= $model_name == 'Baca Kitab 4' ? 'true' : 'false' ?>;
+                        const isAlMiftah3Fasal = <?= $is_almiftah_3_fasal ? 'true' : 'false' ?>;
                         function calcKitab() {
                             let totalNilai = 100;
                             let sBaca = parseInt(document.getElementById('skor_baca')?.value) || 0;
                             let sMakna = parseInt(document.getElementById('skor_makna')?.value) || 0;
                             let sKedudukan = parseInt(document.getElementById('skor_kedudukan')?.value) || 0;
                             
-                            if (isKitab4) {
+                            if (isAlMiftah3Fasal) {
+                                const totSalahPertanyaan = sMakna + sKedudukan;
+                                const nilaiLafadz = 50 - (sBaca * 2);
+                                const nilaiPertanyaan = 50 - (totSalahPertanyaan * 2);
+                                totalNilai = nilaiLafadz + nilaiPertanyaan;
+                            } else if (isKitab4) {
                                 totalNilai = 100 - (sBaca * 3) - (sMakna * 3);
                             } else {
                                 totalNilai = 100 - (sBaca * 3) - (sMakna * 3) - (sKedudukan * 10);

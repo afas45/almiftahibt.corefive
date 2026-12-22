@@ -123,6 +123,10 @@ if (!defined('BASE_URL')) {
                         <i class="ph ph-book-open-text" style="font-size:0.875rem;"></i>
                         <span class="sidebar-text">Al-Miftah 4</span>
                     </a>
+                    <a href="<?= BASE_URL ?>/admin/input_nilai_pilih.php?kategori=Al-Miftah 3 Fasal" class="nav-link" style="font-size:0.75rem; padding:0.45rem 0.75rem;">
+                        <i class="ph ph-book-open-text" style="font-size:0.875rem;"></i>
+                        <span class="sidebar-text">Al-Miftah 3 Fasal</span>
+                    </a>
                     <a href="<?= BASE_URL ?>/admin/input_nilai_pilih.php?kategori=Baca Kitab 4" class="nav-link" style="font-size:0.75rem; padding:0.45rem 0.75rem;">
                         <i class="ph ph-book-open" style="font-size:0.875rem;"></i>
                         <span class="sidebar-text">Baca Kitab 4</span>

@@ -4,6 +4,7 @@ require_once __DIR__ . '/../includes/auth.php';
 
 requireRole('mmu');
 ensurePenugasanJuriSchema($pdo);
+ensureKategoriUjianSchema($pdo);
 $mmu_id = $_SESSION['mmu_id'];
 
 $kategori_id     = isset($_GET['kategori_id']) ? (int)$_GET['kategori_id'] : 0;
@@ -209,13 +210,18 @@ foreach ($murid_list as $m) {
     $first_sheet_key = array_key_first($grouped_sheets);
     $first_sheet = $grouped_sheets[$first_sheet_key];
     $model_name  = $first_sheet['nama_model'];
-    $is_almiftah = strpos($model_name, 'Al-Miftah') !== false;
+    $is_almiftah_3_fasal = isAlMiftah3Fasal($model_name);
+    $is_almiftah = isAlMiftah10Soal($model_name);
     $is_kitab4 = ($model_name === 'Baca Kitab 4');
 
     if ($is_almiftah) {
         $judul_kolom = "KOLOM NILAI UJIAN AL-MIFTAH " . strtoupper($judul_ujian);
         $paper_mode  = "A4 Landscape";
         $paper_style = "width: 297mm; min-height: 210mm;";
+    } elseif ($is_almiftah_3_fasal) {
+        $judul_kolom = "KOLOM NILAI UJIAN AL-MIFTAH 3 FASAL " . strtoupper($judul_ujian);
+        $paper_mode  = "A4 Portrait";
+        $paper_style = "width: 210mm; min-height: 297mm;";
     } else {
         $judul_kolom = "KOLOM NILAI BACA KITAB " . strtoupper($judul_ujian);
         $paper_mode  = "A4 Portrait";
@@ -373,11 +379,11 @@ foreach ($murid_list as $m) {
                 <th rowspan="2" style="border:1px solid #000; padding:3px 3px; text-align:center; vertical-align:middle; width:72px; font-size:8px; line-height:1.2;">KEHADIRAN<br>(H / A / I / S)</th>
             </tr>
             <tr>
-                <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:60px;">LAFADZ</th>
+                <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:60px;"><?= $is_almiftah_3_fasal ? 'BACA LAFADZ' : 'LAFADZ' ?></th>
                 <?php if(!$is_kitab4): ?>
                 <th style="border:1px solid #000; padding:2px 1px; text-align:center; width:70px; font-size:9px; letter-spacing:-0.5px;">KEDUDUKAN</th>
                 <?php endif; ?>
-                <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:60px;">MAKNA</th>
+                <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:60px;"><?= $is_almiftah_3_fasal ? 'PERTANYAAN' : 'MAKNA' ?></th>
             </tr>
         </thead>
         <tbody>

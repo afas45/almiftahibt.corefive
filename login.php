@@ -353,7 +353,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <i class="ph ph-books"></i>
                     </div>
                     <h1 style="font-size:1.75rem;font-weight:900;line-height:1.15;letter-spacing:-0.02em;color:#ffffff !important;">
-                        Al-Miftah<span style="color:#7BE495;">Ibtidaiyah</span>
+                        Al-Miftah<span style="color:#7BE495;"> Ibtidaiyah</span>
                     </h1>
                 </div>
 

@@ -4,6 +4,7 @@ require_once __DIR__ . '/../includes/auth.php';
 
 requireRole('admin');
 ensurePenugasanJuriSchema($pdo);
+ensureKategoriUjianSchema($pdo);
 
 $filter_type = $_GET['filter_type'] ?? 'mmu';
 $mmu_id      = isset($_GET['mmu_id'])      ? (int)$_GET['mmu_id']      : 0;
@@ -224,12 +225,17 @@ foreach ($murid_list as $m) {
 <?php if(count($grouped_sheets) > 0):
     $first_sheet_key = array_key_first($grouped_sheets);
     $model_name  = $grouped_sheets[$first_sheet_key]['nama_model'];
-    $is_almiftah = strpos($model_name, 'Al-Miftah') !== false;
+    $is_almiftah_3_fasal = isAlMiftah3Fasal($model_name);
+    $is_almiftah = isAlMiftah10Soal($model_name);
 
     if ($is_almiftah) {
         $judul_kolom = "KOLOM NILAI UJIAN AL-MIFTAH " . strtoupper($judul_ujian);
         $paper_mode  = "A4 Landscape";
         $paper_style = "width: 297mm; min-height: 210mm;";
+    } elseif ($is_almiftah_3_fasal) {
+        $judul_kolom = "KOLOM NILAI UJIAN AL-MIFTAH 3 FASAL " . strtoupper($judul_ujian);
+        $paper_mode  = "A4 Portrait";
+        $paper_style = "width: 210mm; min-height: 297mm;";
     } else {
         $judul_kolom = "KOLOM NILAI BACA KITAB " . strtoupper($judul_ujian);
         $paper_mode  = "A4 Portrait";
@@ -242,14 +248,16 @@ foreach ($murid_list as $m) {
     $total_pages_all = 0;
     foreach ($grouped_sheets as $k => $sheet) {
         // tentukan rows_per_page per sheet berdasarkan model-nya
-        $sheet_model       = $sheet['nama_model'];
-        $sheet_is_almiftah = strpos($sheet_model, 'Al-Miftah') !== false;
-        $sheet_rows        = $sheet_is_almiftah ? 20 : 25;
-        $sheet_pages       = (int) ceil(count($sheet['murids']) / $sheet_rows);
+        $sheet_model         = $sheet['nama_model'];
+        $sheet_is_3_fasal    = isAlMiftah3Fasal($sheet_model);
+        $sheet_is_almiftah   = isAlMiftah10Soal($sheet_model);
+        $sheet_rows          = $sheet_is_almiftah ? 20 : 25;
+        $sheet_pages         = (int) ceil(count($sheet['murids']) / $sheet_rows);
         if ($sheet_pages < 1) $sheet_pages = 1;
         $grouped_sheets[$k]['total_pages']    = $sheet_pages;
         $grouped_sheets[$k]['rows_per_page']  = $sheet_rows;
         $grouped_sheets[$k]['is_almiftah']    = $sheet_is_almiftah;
+        $grouped_sheets[$k]['is_3_fasal']     = $sheet_is_3_fasal;
         $total_pages_all += $sheet_pages;
     }
     
@@ -271,16 +279,20 @@ foreach ($murid_list as $m) {
 <div id="printable-area">
 <?php
     foreach ($grouped_sheets as $sheet):
-        $sheet_murids  = $sheet['murids'];
-        $sheet_pages   = $sheet['total_pages'];
-        $rows_per_page = $sheet['rows_per_page'];   // ← diperbarui per sheet
-        $is_almiftah   = $sheet['is_almiftah'];     // ← diperbarui per sheet
-        $model_name    = $sheet['nama_model'];      // ← diperbarui per sheet
+        $sheet_murids        = $sheet['murids'];
+        $sheet_pages         = $sheet['total_pages'];
+        $rows_per_page       = $sheet['rows_per_page'];   // ← diperbarui per sheet
+        $is_almiftah         = $sheet['is_almiftah'];     // ← diperbarui per sheet
+        $is_almiftah_3_fasal = $sheet['is_3_fasal'];      // ← diperbarui per sheet
+        $model_name          = $sheet['nama_model'];      // ← diperbarui per sheet
 
         // judul kolom berdasarkan model sheet saat ini
         if ($is_almiftah) {
             $judul_kolom = "KOLOM NILAI UJIAN AL-MIFTAH " . strtoupper($judul_ujian);
             $paper_style = "width: 297mm; min-height: 210mm;";
+        } elseif ($is_almiftah_3_fasal) {
+            $judul_kolom = "KOLOM NILAI UJIAN AL-MIFTAH 3 FASAL " . strtoupper($judul_ujian);
+            $paper_style = "width: 210mm; min-height: 297mm;";
         } else {
             $judul_kolom = "KOLOM NILAI BACA KITAB " . strtoupper($judul_ujian);
             $paper_style = "width: 210mm; min-height: 297mm;";
@@ -401,11 +413,11 @@ foreach ($murid_list as $m) {
                 <th rowspan="2" style="border:1px solid #000; padding:3px 3px; text-align:center; vertical-align:middle; width:72px; font-size:8px; line-height:1.2;">KEHADIRAN<br>(H / A / I / S)</th>
             </tr>
             <tr>
-                <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:60px;">LAFADZ</th>
+                <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:60px;"><?= $is_almiftah_3_fasal ? 'BACA LAFADZ' : 'LAFADZ' ?></th>
                 <?php if(!$is_kitab4): ?>
                 <th style="border:1px solid #000; padding:2px 1px; text-align:center; width:70px; font-size:9px; letter-spacing:-0.5px;">KEDUDUKAN</th>
                 <?php endif; ?>
-                <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:60px;">MAKNA</th>
+                <th style="border:1px solid #000; padding:2px 4px; text-align:center; width:60px;"><?= $is_almiftah_3_fasal ? 'PERTANYAAN' : 'MAKNA' ?></th>
             </tr>
         </thead>
         <tbody>
