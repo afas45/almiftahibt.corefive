@@ -82,6 +82,9 @@ if (!function_exists('handleSaranLampiranPost')) {
         $userId = (int)$userId;
 
         if ($action === 'add') {
+            if (!$isAdmin) {
+                requireRolePermission($pdo, 'juri.saran_create', $redirectUrl);
+            }
             $temuan    = trim($_POST['temuan'] ?? '');
             $usulan    = trim($_POST['usulan'] ?? '');
             $nama_file = '';
@@ -107,6 +110,9 @@ if (!function_exists('handleSaranLampiranPost')) {
             header("Location: " . $redirectUrl . "?success=add");
             exit;
         } elseif ($action === 'delete') {
+            if (!$isAdmin) {
+                requireRolePermission($pdo, 'juri.saran_delete', $redirectUrl);
+            }
             $id = (int)($_POST['id'] ?? 0);
             if ($isAdmin) {
                 $get = $pdo->prepare("SELECT file_path FROM saran_lampiran WHERE id = ?");
@@ -131,6 +137,9 @@ if (!function_exists('handleSaranLampiranPost')) {
             header("Location: " . $redirectUrl . "?deleted=1");
             exit;
         } elseif ($action === 'edit') {
+            if (!$isAdmin) {
+                requireRolePermission($pdo, 'juri.saran_edit', $redirectUrl);
+            }
             $id           = (int)($_POST['id'] ?? 0);
             $temuan       = trim($_POST['temuan'] ?? '');
             $usulan       = trim($_POST['usulan'] ?? '');
@@ -234,15 +243,22 @@ if (isset($renderSaranView) && $renderSaranView === true):
                 </p>
             </div>
         </div>
+        <?php
+        $canSaranCreate = $isAdmin || hasRolePermission($pdo, 'juri.saran_create');
+        $canSaranEdit   = $isAdmin || hasRolePermission($pdo, 'juri.saran_edit');
+        $canSaranDelete = $isAdmin || hasRolePermission($pdo, 'juri.saran_delete');
+        ?>
         <div class="flex flex-wrap items-center gap-2">
             <?php if ($isAdmin): ?>
             <a href="<?= BASE_URL ?>/admin/saran_lampiran.php?export=csv" class="px-3.5 py-2 text-sm rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white transition-all flex items-center font-medium backdrop-blur-sm">
                 <i class="ph ph-download-simple mr-1.5"></i> Export CSV
             </a>
             <?php endif; ?>
+            <?php if ($canSaranCreate): ?>
             <button onclick="document.getElementById('modal-add').classList.remove('hidden')" class="px-4 py-2 text-sm rounded-xl bg-white text-navy hover:bg-mint transition-all flex items-center font-semibold shadow-sm">
                 <i class="ph ph-plus-circle text-lg mr-1.5 text-tosca"></i> Tambah Saran
             </button>
+            <?php endif; ?>
         </div>
     </div>
 </div>
@@ -276,6 +292,8 @@ if (isset($renderSaranView) && $renderSaranView === true):
             echo 'Ukuran file terlalu besar. Maksimal 10MB.';
         } elseif ($err === 'notfound') {
             echo 'Data tidak ditemukan atau tidak memiliki akses.';
+        } elseif ($err === 'no_permission') {
+            echo 'Akses ditolak! Admin tidak mengizinkan aksi tersebut untuk role Juri.';
         } else {
             echo 'Terjadi kesalahan saat memproses data.';
         }
@@ -494,6 +512,7 @@ if (isset($renderSaranView) && $renderSaranView === true):
                     </td>
                     <td class="py-4 px-4 text-right whitespace-nowrap">
                         <div class="inline-flex items-center gap-1.5">
+                            <?php if ($canSaranEdit): ?>
                             <button type="button"
                                     onclick='openEditModal(<?= htmlspecialchars(json_encode([
                                         "id" => (int)$item["id"],
@@ -505,6 +524,8 @@ if (isset($renderSaranView) && $renderSaranView === true):
                                     title="Edit">
                                 <i class="ph ph-pencil-simple mr-1"></i> Edit
                             </button>
+                            <?php endif; ?>
+                            <?php if ($canSaranDelete): ?>
                             <form method="POST" action="" class="inline" onsubmit="return confirm('Hapus saran &amp; lampiran ini?');">
                                 <input type="hidden" name="action" value="delete">
                                 <input type="hidden" name="id" value="<?= (int)$item['id'] ?>">
@@ -512,6 +533,10 @@ if (isset($renderSaranView) && $renderSaranView === true):
                                     <i class="ph ph-trash"></i>
                                 </button>
                             </form>
+                            <?php endif; ?>
+                            <?php if (!$canSaranEdit && !$canSaranDelete): ?>
+                            <span class="text-xs text-gray-400 italic">Hanya lihat</span>
+                            <?php endif; ?>
                         </div>
                     </td>
                 </tr>
@@ -533,9 +558,11 @@ if (isset($renderSaranView) && $renderSaranView === true):
     </div>
     <h3 class="text-base font-bold text-gray-800 mb-1">Belum Ada Saran &amp; Lampiran</h3>
     <p class="text-sm text-gray-400 mb-5">Klik tombol di bawah untuk menambahkan temuan, usulan, atau dokumen pendukung.</p>
+    <?php if ($canSaranCreate): ?>
     <button onclick="document.getElementById('modal-add').classList.remove('hidden')" class="btn-primary px-5 py-2.5 rounded-xl text-sm font-semibold inline-flex items-center shadow-md">
         <i class="ph ph-plus-circle text-lg mr-2"></i> Tambah Saran Pertama
     </button>
+    <?php endif; ?>
 </div>
 <?php endif; ?>
 

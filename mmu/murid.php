@@ -3,11 +3,16 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 requireRole('mmu');
+requireRolePermission($pdo, 'mmu.menu_murid');
 $mmu_id = $_SESSION['mmu_id'];
+$canCreateMurid = hasRolePermission($pdo, 'mmu.murid_create');
+$canEditMurid   = hasRolePermission($pdo, 'mmu.murid_edit');
+$canDeleteMurid = hasRolePermission($pdo, 'mmu.murid_delete');
 
-// Handle actions (Add/Delete) - Only for their own MMU
+// Handle actions (Add/Edit/Delete) - Only for their own MMU
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['action']) && $_POST['action'] == 'add') {
+        requireRolePermission($pdo, 'mmu.murid_create', BASE_URL . '/mmu/murid.php');
         $nis = trim($_POST['nis']);
         $nama_murid = trim($_POST['nama_murid']);
         $jenis_kelamin = $_POST['jenis_kelamin'] ?? null;
@@ -18,7 +23,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         
         header("Location: " . BASE_URL . "/mmu/murid.php?success=1");
         exit;
+    } elseif (isset($_POST['action']) && $_POST['action'] == 'edit') {
+        requireRolePermission($pdo, 'mmu.murid_edit', BASE_URL . '/mmu/murid.php');
+        $id = (int)($_POST['id'] ?? 0);
+        $nis = trim($_POST['nis'] ?? '');
+        $nama_murid = trim($_POST['nama_murid'] ?? '');
+        $jenis_kelamin = trim($_POST['jenis_kelamin'] ?? '');
+        $kelas = trim($_POST['kelas'] ?? '');
+
+        if ($id <= 0 || $nis === '' || $nama_murid === '') {
+            header("Location: " . BASE_URL . "/mmu/murid.php?error=invalid_input");
+            exit;
+        }
+
+        $stmt = $pdo->prepare("UPDATE murid SET nis = ?, nama_murid = ?, jenis_kelamin = ?, kelas = ? WHERE id = ? AND mmu_id = ?");
+        $stmt->execute([$nis, $nama_murid, $jenis_kelamin !== '' ? $jenis_kelamin : null, $kelas !== '' ? $kelas : null, $id, $mmu_id]);
+
+        header("Location: " . BASE_URL . "/mmu/murid.php?success=edit");
+        exit;
     } elseif (isset($_POST['action']) && $_POST['action'] == 'delete') {
+        requireRolePermission($pdo, 'mmu.murid_delete', BASE_URL . '/mmu/murid.php');
         $id = (int)$_POST['id'];
         
         // Ensure they only delete their own murid
@@ -61,16 +85,18 @@ $murids = $murids->fetchAll();
         <p class="text-gray-500">Kelola daftar peserta ujian dari lembaga Anda.</p>
     </div>
     <div class="mt-4 md:mt-0">
+        <?php if ($canCreateMurid): ?>
         <button onclick="document.getElementById('modal-add').classList.remove('hidden')" class="btn-primary px-4 py-2 rounded-xl flex items-center font-medium shadow-md">
             <i class="ph ph-plus-circle text-lg mr-2"></i> Tambah Murid
         </button>
+        <?php endif; ?>
     </div>
 </div>
 
 <?php if(isset($_GET['success'])): ?>
 <div class="mb-6 p-4 rounded-lg bg-green-50 border border-green-200 flex items-start">
     <i class="ph ph-check-circle text-green-500 text-xl mr-3 mt-0.5"></i>
-    <p class="text-sm text-green-700">Data murid berhasil ditambahkan.</p>
+    <p class="text-sm text-green-700"><?= $_GET['success'] === 'edit' ? 'Data murid berhasil diperbarui.' : 'Data murid berhasil ditambahkan.' ?></p>
 </div>
 <?php endif; ?>
 
@@ -78,6 +104,15 @@ $murids = $murids->fetchAll();
 <div class="mb-6 p-4 rounded-lg bg-green-50 border border-green-200 flex items-start">
     <i class="ph ph-check-circle text-green-500 text-xl mr-3 mt-0.5"></i>
     <p class="text-sm text-green-700">Data murid berhasil dihapus.</p>
+</div>
+<?php endif; ?>
+
+<?php if(isset($_GET['error'])): ?>
+<div class="mb-6 p-4 rounded-lg bg-red-50 border border-red-200 flex items-start">
+    <i class="ph ph-warning-circle text-red-500 text-xl mr-3 mt-0.5"></i>
+    <p class="text-sm text-red-600">
+        <?= $_GET['error'] === 'no_permission' ? 'Akses ditolak! Admin tidak mengizinkan aksi tersebut untuk role Operator MMU.' : 'Gagal menyimpan data. Pastikan NIS dan Nama Murid terisi dengan benar.' ?>
+    </p>
 </div>
 <?php endif; ?>
 
@@ -119,6 +154,18 @@ $murids = $murids->fetchAll();
                     </td>
                     <td class="py-4 px-6 text-sm text-gray-600"><?= htmlspecialchars($m['kelas'] ?: '-') ?></td>
                     <td class="py-4 px-6 text-right space-x-2 flex justify-end">
+                        <?php if ($canEditMurid): ?>
+                        <button type="button" onclick='openModalEditMurid(<?= json_encode([
+                            "id" => (int)$m["id"],
+                            "nis" => $m["nis"] ?? "",
+                            "nama_murid" => $m["nama_murid"] ?? "",
+                            "jenis_kelamin" => $m["jenis_kelamin"] ?? "",
+                            "kelas" => $m["kelas"] ?? "",
+                        ]) ?>)' class="p-2 text-blue-500 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors" title="Edit">
+                            <i class="ph ph-pencil-simple text-lg"></i>
+                        </button>
+                        <?php endif; ?>
+                        <?php if ($canDeleteMurid): ?>
                         <form method="POST" action="" onsubmit="return confirm('Yakin ingin menghapus murid ini?');">
                             <input type="hidden" name="action" value="delete">
                             <input type="hidden" name="id" value="<?= $m['id'] ?>">
@@ -126,6 +173,10 @@ $murids = $murids->fetchAll();
                                 <i class="ph ph-trash text-lg"></i>
                             </button>
                         </form>
+                        <?php endif; ?>
+                        <?php if (!$canEditMurid && !$canDeleteMurid): ?>
+                            <span class="text-xs text-gray-400 italic">Hanya lihat</span>
+                        <?php endif; ?>
                     </td>
                 </tr>
                 <?php endforeach; ?>
@@ -186,5 +237,58 @@ $murids = $murids->fetchAll();
         </form>
     </div>
 </div>
+
+<!-- Modal Edit Murid -->
+<div id="modal-edit" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl transform transition-all">
+        <div class="px-6 py-4 border-b border-gray-100 flex justify-between items-center">
+            <h3 class="text-lg font-bold text-gray-800">Edit Data Murid</h3>
+            <button onclick="document.getElementById('modal-edit').classList.add('hidden')" class="text-gray-400 hover:text-gray-700">
+                <i class="ph ph-x text-xl"></i>
+            </button>
+        </div>
+        <form method="POST" action="" class="p-6">
+            <input type="hidden" name="action" value="edit">
+            <input type="hidden" name="id" id="edit-murid-id">
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">NIS / Nomor Peserta</label>
+                    <input type="text" name="nis" id="edit-murid-nis" required class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Nama Lengkap Murid</label>
+                    <input type="text" name="nama_murid" id="edit-murid-nama" required class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Jenis Kelamin</label>
+                    <select name="jenis_kelamin" id="edit-murid-jk" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca">
+                        <option value="">-- Pilih --</option>
+                        <option value="L">Laki-laki (L)</option>
+                        <option value="P">Perempuan (P)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Kelas (Opsional)</label>
+                    <input type="text" name="kelas" id="edit-murid-kelas" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca">
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end space-x-3">
+                <button type="button" onclick="document.getElementById('modal-edit').classList.add('hidden')" class="px-4 py-2 border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50">Batal</button>
+                <button type="submit" class="px-4 py-2 btn-primary rounded-xl shadow-md">Perbarui Data</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function openModalEditMurid(m) {
+    document.getElementById('edit-murid-id').value = m.id || '';
+    document.getElementById('edit-murid-nis').value = m.nis || '';
+    document.getElementById('edit-murid-nama').value = m.nama_murid || '';
+    document.getElementById('edit-murid-jk').value = m.jenis_kelamin || '';
+    document.getElementById('edit-murid-kelas').value = m.kelas || '';
+    document.getElementById('modal-edit').classList.remove('hidden');
+}
+</script>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

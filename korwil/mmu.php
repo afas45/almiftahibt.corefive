@@ -3,13 +3,17 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 requireRole('korwil');
+requireRolePermission($pdo, 'korwil.menu_mmu');
 
 $korwil = getKorwilName($pdo);
+$canEditKuotaMmu = hasRolePermission($pdo, 'korwil.mmu_edit_kuota');
+$canExportMmu    = hasRolePermission($pdo, 'korwil.mmu_export');
 
 // ==========================================
 // UPDATE KUOTA JURI MMU (KHUSUS KORWIL)
 // ==========================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'update_kuota') {
+    requireRolePermission($pdo, 'korwil.mmu_edit_kuota', BASE_URL . '/korwil/mmu.php');
     if ($korwil === '') {
         header("Location: " . BASE_URL . "/korwil/mmu.php?error=korwil_missing");
         exit;
@@ -40,6 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
 // EXPORT CSV MMU (KHUSUS KORWIL)
 // ==========================================
 if (isset($_GET['export']) && $_GET['export'] === 'mmu' && $korwil !== '') {
+    requireRolePermission($pdo, 'korwil.mmu_export');
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename=data_mmu_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $korwil) . '_' . date('Ymd') . '.csv');
     $output = fopen('php://output', 'w');
@@ -110,7 +115,7 @@ if ($korwil !== '') {
         <span class="badge badge-teal">
             <i class="ph ph-map-pin-area mr-1"></i> Korwil <?= htmlspecialchars($korwil ?: '-') ?>
         </span>
-        <?php if ($korwil !== ''): ?>
+        <?php if ($korwil !== '' && $canExportMmu): ?>
         <a href="<?= BASE_URL ?>/korwil/mmu.php?export=mmu" class="px-4 py-2 text-sm border border-tosca text-tosca bg-tosca/5 rounded-xl hover:bg-tosca/10 transition-colors flex items-center font-medium">
             <i class="ph ph-download-simple mr-1.5"></i> Export CSV
         </a>
@@ -131,6 +136,8 @@ if ($korwil !== '') {
     <p class="text-sm text-red-600 font-medium">
         <?php if ($_GET['error'] === 'kuota_kurang'): ?>
             Kuota juri tidak boleh kurang dari jumlah juri yang sudah ditugaskan (<?= (int)($_GET['assigned'] ?? 0) ?> juri). Kurangi penugasan juri di menu Penugasan Juri terlebih dahulu.
+        <?php elseif ($_GET['error'] === 'no_permission'): ?>
+            Akses ditolak! Admin tidak mengizinkan Anda mengubah kuota juri MMU.
         <?php else: ?>
             Akses ditolak! Anda hanya dapat mengatur kuota MMU di korwil Anda.
         <?php endif; ?>
@@ -193,9 +200,13 @@ if ($korwil !== '') {
                         </span>
                     </td>
                     <td class="py-3 px-4 text-right whitespace-nowrap">
+                        <?php if ($canEditKuotaMmu): ?>
                         <button onclick='openModalKuota(<?= (int)$mmu["id"] ?>, <?= json_encode($mmu["nama_mmu"]) ?>, <?= (int)$mmu["kuota_juri"] ?>)' class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 transition-colors">
                             <i class="ph ph-pencil-simple mr-1"></i> Set Kuota
                         </button>
+                        <?php else: ?>
+                        <span class="text-xs text-gray-400 italic">Hanya lihat</span>
+                        <?php endif; ?>
                     </td>
                 </tr>
                 <?php endforeach; ?>

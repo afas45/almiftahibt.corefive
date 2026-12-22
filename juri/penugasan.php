@@ -3,7 +3,11 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 requireRole('juri');
+requireRolePermission($pdo, 'juri.menu_input_nilai');
 $juri_id = $_SESSION['user_id'];
+$canCreateNilai     = hasRolePermission($pdo, 'juri.nilai_create');
+$canEditNilai       = hasRolePermission($pdo, 'juri.nilai_edit');
+$canExportPenugasan = hasRolePermission($pdo, 'juri.penugasan_export');
 
 $search = $_GET['search'] ?? '';
 $filter_mmu = $_GET['mmu'] ?? '';
@@ -56,6 +60,7 @@ $stmt->execute($params);
 $penugasans = $stmt->fetchAll();
 
 if (isset($_GET['export']) && $_GET['export'] == 'plotting') {
+    requireRolePermission($pdo, 'juri.penugasan_export');
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename=data_penugasan_juri_' . date('Ymd') . '.csv');
     $output = fopen('php://output', 'w');
@@ -146,6 +151,7 @@ $kategoris = $pdo->query("SELECT id, nama_model FROM kategori_ujian ORDER BY id"
         </a>
         <?php endif; ?>
 
+        <?php if ($canExportPenugasan): ?>
         <?php 
         $export_params = ['export' => 'plotting'];
         if($search) $export_params['search'] = $search;
@@ -156,6 +162,7 @@ $kategoris = $pdo->query("SELECT id, nama_model FROM kategori_ujian ORDER BY id"
         <a href="<?= BASE_URL ?>/juri/penugasan.php?<?= $export_qs ?>" class="px-3 py-2 text-sm border border-tosca text-tosca rounded-xl hover:bg-tosca/5 transition-colors flex items-center shrink-0">
             <i class="ph ph-download-simple mr-1.5"></i> Export CSV
         </a>
+        <?php endif; ?>
     </div>
 </div>
 
@@ -193,13 +200,21 @@ $kategoris = $pdo->query("SELECT id, nama_model FROM kategori_ujian ORDER BY id"
                     </td>
                     <td class="py-2.5 px-3 text-right">
                         <?php if($p['status'] == 'sudah_dinilai'): ?>
+                            <?php if ($canEditNilai): ?>
                             <a href="<?= BASE_URL ?>/juri/input_nilai.php?id=<?= $p['penugasan_id'] ?>" class="inline-flex items-center px-3 py-1.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-600 bg-white hover:bg-gray-50 transition-colors shadow-sm">
                                 <i class="ph ph-pencil-simple mr-1.5"></i> Edit Nilai
                             </a>
+                            <?php else: ?>
+                            <span class="text-xs text-gray-400 italic">Hanya lihat</span>
+                            <?php endif; ?>
                         <?php else: ?>
+                            <?php if ($canCreateNilai): ?>
                             <a href="<?= BASE_URL ?>/juri/input_nilai.php?id=<?= $p['penugasan_id'] ?>" class="inline-flex items-center px-4 py-1.5 rounded-lg text-sm font-medium text-white btn-primary shadow-sm">
                                 <i class="ph ph-pencil-simple-line mr-1.5"></i> Nilai Sekarang
                             </a>
+                            <?php else: ?>
+                            <span class="text-xs text-gray-400 italic">Hanya lihat</span>
+                            <?php endif; ?>
                         <?php endif; ?>
                     </td>
                 </tr>

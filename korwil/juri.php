@@ -3,14 +3,20 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 requireRole('korwil');
+requireRolePermission($pdo, 'korwil.menu_juri');
 ensureKorwilSchema($pdo);
 
 $korwil = getKorwilName($pdo);
+$canCreateJuri = hasRolePermission($pdo, 'korwil.juri_create');
+$canEditJuri   = hasRolePermission($pdo, 'korwil.juri_edit');
+$canDeleteJuri = hasRolePermission($pdo, 'korwil.juri_delete');
+$canExportJuri = hasRolePermission($pdo, 'korwil.juri_export');
 
 // ==========================================
 // DOWNLOAD TEMPLATE CSV JURI (KHUSUS KORWIL)
 // ==========================================
 if (isset($_GET['download_template']) && $_GET['download_template'] === 'juri') {
+    requireRolePermission($pdo, 'korwil.juri_create');
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename=template_juri_korwil.csv');
     $output = fopen('php://output', 'w');
@@ -33,6 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
     if ($action === 'add') {
+        requireRolePermission($pdo, 'korwil.juri_create', BASE_URL . '/korwil/juri.php');
         $username     = trim($_POST['username'] ?? '');
         $nama_lengkap = trim($_POST['nama_lengkap'] ?? '');
         $desa         = trim($_POST['desa'] ?? '');
@@ -76,6 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         exit;
     } elseif ($action === 'edit') {
+        requireRolePermission($pdo, 'korwil.juri_edit', BASE_URL . '/korwil/juri.php');
         $id           = (int)($_POST['id'] ?? 0);
         $username     = trim($_POST['username'] ?? '');
         $nama_lengkap = trim($_POST['nama_lengkap'] ?? '');
@@ -153,6 +161,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         exit;
     } elseif ($action === 'delete') {
+        requireRolePermission($pdo, 'korwil.juri_delete', BASE_URL . '/korwil/juri.php');
         $id   = (int)($_POST['id'] ?? 0);
         $stmt = $pdo->prepare("DELETE FROM users WHERE id = ? AND role = 'juri' AND (korwil = ? OR alamat = ?)");
         $stmt->execute([$id, $korwil, $korwil]);
@@ -163,6 +172,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         exit;
     } elseif ($action === 'import_csv') {
+        requireRolePermission($pdo, 'korwil.juri_create', BASE_URL . '/korwil/juri.php');
         if (isset($_FILES['csv_file']) && $_FILES['csv_file']['error'] == 0) {
             $file       = fopen($_FILES['csv_file']['tmp_name'], 'r');
             $first_line = fgets($file);
@@ -220,6 +230,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // EXPORT CSV JURI (KHUSUS KORWIL)
 // ==========================================
 if (isset($_GET['export']) && $_GET['export'] === 'juri' && $korwil !== '') {
+    requireRolePermission($pdo, 'korwil.juri_export');
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename=data_juri_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $korwil) . '_' . date('Ymd') . '.csv');
     $output = fopen('php://output', 'w');
@@ -336,15 +347,21 @@ if ($korwil !== '') {
             <i class="ph ph-map-pin-area mr-1"></i> Korwil <?= htmlspecialchars($korwil ?: '-') ?>
         </span>
         <?php if ($korwil !== ''): ?>
+        <?php if ($canCreateJuri): ?>
         <button onclick="document.getElementById('modal-import-juri').classList.remove('hidden')" class="px-4 py-2 text-sm border border-gray-200 bg-white rounded-xl hover:bg-gray-50 transition-colors flex items-center text-gray-600 font-medium">
             <i class="ph ph-upload-simple mr-1.5"></i> Import CSV
         </button>
+        <?php endif; ?>
+        <?php if ($canExportJuri): ?>
         <a href="<?= BASE_URL ?>/korwil/juri.php?export=juri" class="px-4 py-2 text-sm border border-tosca text-tosca bg-tosca/5 rounded-xl hover:bg-tosca/10 transition-colors flex items-center font-medium">
             <i class="ph ph-download-simple mr-1.5"></i> Export CSV
         </a>
+        <?php endif; ?>
+        <?php if ($canCreateJuri): ?>
         <button onclick="openModalAddJuri()" class="btn-primary text-sm px-4 py-2 rounded-xl flex items-center font-medium shadow-md">
             <i class="ph ph-plus-circle text-lg mr-2"></i> Tambah Juri
         </button>
+        <?php endif; ?>
         <?php endif; ?>
     </div>
 </div>
@@ -377,6 +394,7 @@ if ($korwil !== '') {
     if ($_GET['error'] == 'forbidden') $err = "Akses ditolak! Anda hanya dapat mengubah juri yang terdaftar pada korwil Anda.";
     if ($_GET['error'] == 'korwil_missing') $err = "Wilayah Korwil pada akun Anda belum diatur oleh Admin.";
     if ($_GET['error'] == 'invalid_input') $err = "Username dan Nama Lengkap wajib diisi.";
+    if ($_GET['error'] == 'no_permission') $err = "Akses ditolak! Admin tidak mengizinkan aksi tersebut untuk role Korwil.";
     ?>
     <div class="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 flex items-start shadow-sm">
         <i class="ph ph-warning-circle text-red-500 text-xl mr-3 mt-0.5"></i>
@@ -480,6 +498,7 @@ if ($korwil !== '') {
                     </td>
                     <td class="py-3 px-4 text-right whitespace-nowrap">
                         <?php if ($is_korwil_juri): ?>
+                            <?php if ($canEditJuri): ?>
                             <button onclick='openModalEditJuri(<?= json_encode([
                                 "id" => (int)$u["id"],
                                 "username" => $u["username"],
@@ -494,6 +513,8 @@ if ($korwil !== '') {
                             ]) ?>)' class="p-2 text-blue-500 bg-blue-50 hover:bg-blue-100 hover:text-blue-600 rounded-lg transition-colors mr-1" title="Edit">
                                 <i class="ph ph-pencil-simple text-lg"></i>
                             </button>
+                            <?php endif; ?>
+                            <?php if ($canDeleteJuri): ?>
                             <form method="POST" action="" class="inline-block" onsubmit="return confirm('Yakin ingin menghapus juri ini? Semua penugasannya juga akan terhapus.');">
                                 <input type="hidden" name="action" value="delete">
                                 <input type="hidden" name="id" value="<?= (int)$u['id'] ?>">
@@ -501,6 +522,10 @@ if ($korwil !== '') {
                                     <i class="ph ph-trash text-lg"></i>
                                 </button>
                             </form>
+                            <?php endif; ?>
+                            <?php if (!$canEditJuri && !$canDeleteJuri): ?>
+                                <span class="text-xs text-gray-400 italic">Hanya lihat</span>
+                            <?php endif; ?>
                         <?php else: ?>
                             <span class="text-xs text-gray-400 italic">Juri Pusat</span>
                         <?php endif; ?>

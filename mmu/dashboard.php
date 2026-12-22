@@ -3,6 +3,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 requireRole('mmu');
+requireRolePermission($pdo, 'mmu.menu_dashboard');
 
 $mmu_id = $_SESSION['mmu_id'];
 
@@ -159,12 +160,16 @@ $recent_grades = $recent_grades->fetchAll();
                 Cetak form kolom kosong untuk penilaian Juri sebelum ujian dimulai. Formulir akan disiapkan sesuai dengan daftar murid Anda.
             </p>
             <div style="display:flex;flex-wrap:wrap;gap:0.625rem;">
+                <?php if (hasRolePermission($pdo, 'mmu.menu_cetak')): ?>
                 <a href="<?= BASE_URL ?>/mmu/cetak_kosong.php" class="btn" style="background:white;color:#205072;font-weight:700;font-size:0.8125rem;padding:0.625rem 1.25rem;box-shadow:0 2px 8px rgba(0,0,0,0.15);">
                     <i class="ph ph-printer"></i> Cetak Form
                 </a>
+                <?php endif; ?>
+                <?php if (hasRolePermission($pdo, 'mmu.menu_murid')): ?>
                 <a href="<?= BASE_URL ?>/mmu/murid.php" class="btn" style="background:rgba(255,255,255,0.15);color:white;border:1px solid rgba(255,255,255,0.25);font-size:0.8125rem;padding:0.625rem 1.25rem;">
                     <i class="ph ph-users-three"></i> Kelola Murid
                 </a>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -175,7 +180,9 @@ $recent_grades = $recent_grades->fetchAll();
 <div class="panel animate-in delay-4">
     <div class="panel-header">
         <span class="panel-title"><i class="ph ph-list-dashes"></i> Nilai Terbaru Murid Anda</span>
+        <?php if (hasRolePermission($pdo, 'mmu.menu_rekap')): ?>
         <a href="<?= BASE_URL ?>/mmu/rekap.php" class="panel-action">Lihat Semua <i class="ph ph-arrow-right"></i></a>
+        <?php endif; ?>
     </div>
     <div class="table-wrap">
         <table class="data-table">

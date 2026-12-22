@@ -3,6 +3,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 requireRole('juri');
+requireRolePermission($pdo, 'juri.menu_input_nilai');
 ensurePenilaianSchema($pdo);
 $juri_id = $_SESSION['user_id'];
 $penugasan_id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
@@ -22,6 +23,9 @@ $penugasan = $stmt->fetch();
 if (!$penugasan) {
     die("Data tidak ditemukan atau Anda tidak memiliki akses.");
 }
+
+$permNilaiKey = ($penugasan['status'] === 'sudah_dinilai') ? 'juri.nilai_edit' : 'juri.nilai_create';
+requireRolePermission($pdo, $permNilaiKey);
 
 $model_name = $penugasan['nama_model'];
 $is_almiftah_3_fasal = isAlMiftah3Fasal($model_name);

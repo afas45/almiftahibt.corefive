@@ -3,6 +3,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 requireRole('korwil');
+requireRolePermission($pdo, 'korwil.menu_dashboard');
 
 $korwil = getKorwilName($pdo);
 
@@ -187,15 +188,21 @@ if ($korwil !== '') {
                 Tambahkan juri baru untuk korwil <strong><?= htmlspecialchars($korwil ?: '-') ?></strong> (alamat otomatis diisi nama korwil), lihat daftar MMU di wilayah Anda, dan atur kebutuhan serta penugasan juri per MMU.
             </p>
             <div style="display:flex;flex-wrap:wrap;gap:0.625rem;">
+                <?php if (hasRolePermission($pdo, 'korwil.menu_mmu')): ?>
                 <a href="<?= BASE_URL ?>/korwil/mmu.php" class="btn" style="background:white;color:#205072;font-weight:700;font-size:0.8125rem;padding:0.625rem 1.15rem;box-shadow:0 2px 8px rgba(0,0,0,0.15);">
                     <i class="ph ph-buildings"></i> Data MMU
                 </a>
+                <?php endif; ?>
+                <?php if (hasRolePermission($pdo, 'korwil.menu_juri')): ?>
                 <a href="<?= BASE_URL ?>/korwil/juri.php" class="btn" style="background:white;color:#205072;font-weight:700;font-size:0.8125rem;padding:0.625rem 1.15rem;box-shadow:0 2px 8px rgba(0,0,0,0.15);">
                     <i class="ph ph-gavel"></i> Data Juri
                 </a>
+                <?php endif; ?>
+                <?php if (hasRolePermission($pdo, 'korwil.menu_penugasan')): ?>
                 <a href="<?= BASE_URL ?>/korwil/kebutuhan_juri.php" class="btn" style="background:rgba(255,255,255,0.15);color:white;border:1px solid rgba(255,255,255,0.25);font-size:0.8125rem;padding:0.625rem 1.15rem;">
                     <i class="ph ph-clipboard-text"></i> Penugasan Juri
                 </a>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -205,7 +212,9 @@ if ($korwil !== '') {
 <div class="panel animate-in delay-4">
     <div class="panel-header">
         <span class="panel-title"><i class="ph ph-buildings"></i> Ringkasan MMU & Penugasan Juri Korwil</span>
+        <?php if (hasRolePermission($pdo, 'korwil.menu_penugasan')): ?>
         <a href="<?= BASE_URL ?>/korwil/kebutuhan_juri.php" class="panel-action">Kelola Penugasan <i class="ph ph-arrow-right"></i></a>
+        <?php endif; ?>
     </div>
     <div class="table-wrap">
         <table class="data-table">

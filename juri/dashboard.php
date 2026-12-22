@@ -3,6 +3,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 requireRole('juri');
+requireRolePermission($pdo, 'juri.menu_dashboard');
 $juri_id = $_SESSION['user_id'];
 
 // Get Juri stats
@@ -73,11 +74,13 @@ $progress = $total_tugas > 0 ? round(($tugas_selesai / $total_tugas) * 100) : 0;
     <div class="w-full bg-gray-200 rounded-full h-2.5">
         <div class="bg-tosca h-2.5 rounded-full transition-all duration-1000 ease-out" style="width: <?= $progress ?>%"></div>
     </div>
+    <?php if (hasRolePermission($pdo, 'juri.menu_input_nilai')): ?>
     <div class="mt-6 flex justify-end">
         <a href="<?= BASE_URL ?>/juri/penugasan.php" class="btn-primary px-6 py-2.5 rounded-xl text-sm font-medium shadow-md flex items-center">
             Mulai Menilai <i class="ph ph-arrow-right ml-2 text-lg"></i>
         </a>
     </div>
+    <?php endif; ?>
 </div>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

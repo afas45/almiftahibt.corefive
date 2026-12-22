@@ -4,8 +4,12 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/penugasan_export.php';
 
 requireRole('korwil');
+requireRolePermission($pdo, 'korwil.menu_penugasan');
 ensureKorwilSchema($pdo);
 ensurePenugasanJuriSchema($pdo);
+
+$canEditPenugasan   = hasRolePermission($pdo, 'korwil.penugasan_edit');
+$canExportPenugasan = hasRolePermission($pdo, 'korwil.penugasan_export');
 
 $korwil      = getKorwilName($pdo);
 $hijriMonths = getHijriMonths();
@@ -45,6 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
     if ($action === 'update_kuota') {
+        requireRolePermission($pdo, 'korwil.penugasan_edit', BASE_URL . '/korwil/kebutuhan_juri.php?mode=mmu');
         $id             = (int)($_POST['id'] ?? 0);
         $kuota          = max(0, (int)($_POST['kuota_juri'] ?? 0));
         $selected_juris = $_POST['juri_ids'] ?? [];
@@ -92,6 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header("Location: " . BASE_URL . "/korwil/kebutuhan_juri.php?mode=mmu&success=1");
         exit;
     } elseif ($action === 'update_juri_mmus') {
+        requireRolePermission($pdo, 'korwil.penugasan_edit', BASE_URL . '/korwil/kebutuhan_juri.php?mode=juri');
         $juri_id       = (int)($_POST['juri_id'] ?? 0);
         $selected_mmus = $_POST['mmu_ids'] ?? [];
         $allowed_juris = getAllowedJuriIdsForKorwil($pdo, $korwil);
@@ -149,6 +155,7 @@ $status_filter = trim($_GET['status'] ?? '');
 
 // Export CSV / PDF khusus korwilnya sesuai mode & filter aktif (Sesuai MMU / Sesuai Juri + Tanggal & Waktu)
 if (isset($_GET['export']) && $_GET['export'] === 'kebutuhan' && $korwil !== '') {
+    requireRolePermission($pdo, 'korwil.penugasan_export');
     streamPenugasanCsvExport($pdo, [
         'mode'          => $mode,
         'search'        => $search,
@@ -157,6 +164,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'kebutuhan' && $korwil !== '')
     ]);
 }
 if (isset($_GET['export']) && $_GET['export'] === 'pdf' && $korwil !== '') {
+    requireRolePermission($pdo, 'korwil.penugasan_export');
     renderPenugasanPdfDocument($pdo, [
         'mode'          => $mode,
         'search'        => $search,
@@ -330,7 +338,7 @@ $kpi_pct = $kpi_total_kuota > 0 ? min(100, round(($kpi_total_plot / $kpi_total_k
                 <p class="text-sm text-white/80 mt-1">Atur penugasan berdasarkan <strong>Lembaga MMU</strong> atau <strong>Nama Juri</strong> khusus wilayah Anda, lengkap dengan jadwal beberapa hari (Hijriyah).</p>
             </div>
         </div>
-        <?php if ($korwil !== ''): ?>
+        <?php if ($korwil !== '' && $canExportPenugasan): ?>
         <?php
         $baseFilterParams = array_filter([
             'mode'   => $mode,
@@ -382,6 +390,8 @@ $kpi_pct = $kpi_total_kuota > 0 ? min(100, round(($kpi_total_plot / $kpi_total_k
             <?php endif; ?>
         <?php elseif ($_GET['error'] === 'forbidden'): ?>
             Akses ditolak! Data bukan bagian dari korwil Anda.
+        <?php elseif ($_GET['error'] === 'no_permission'): ?>
+            Akses ditolak! Admin tidak mengizinkan Anda mengubah penugasan juri.
         <?php else: ?>
             Wilayah Korwil akun Anda belum diatur oleh Admin.
         <?php endif; ?>
@@ -570,6 +580,7 @@ $kpi_pct = $kpi_total_kuota > 0 ? min(100, round(($kpi_total_plot / $kpi_total_k
                         <?php endif; ?>
                     </td>
                     <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                        <?php if ($canEditPenugasan): ?>
                         <button onclick='openModalEdit(<?= json_encode([
                             "id" => (int)$m["id"],
                             "nama_mmu" => $m["nama_mmu"],
@@ -579,6 +590,9 @@ $kpi_pct = $kpi_total_kuota > 0 ? min(100, round(($kpi_total_plot / $kpi_total_k
                         ]) ?>)' class="inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-semibold text-white shadow-sm transition-all hover:opacity-90" style="background: linear-gradient(135deg, #004C63, #008C99);">
                             <i class="ph ph-sliders mr-1.5 text-sm"></i> Atur Penugasan
                         </button>
+                        <?php else: ?>
+                        <span class="text-xs text-gray-400 italic">Hanya lihat</span>
+                        <?php endif; ?>
                     </td>
                 </tr>
                 <?php endforeach; ?>
@@ -757,6 +771,7 @@ $kpi_pct = $kpi_total_kuota > 0 ? min(100, round(($kpi_total_plot / $kpi_total_k
                         <?php endif; ?>
                     </td>
                     <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                        <?php if ($canEditPenugasan): ?>
                         <button onclick='openModalJuriMmu(<?= json_encode([
                             "juri_id" => (int)$ju["id"],
                             "nama_lengkap" => $ju["nama_lengkap"],
@@ -765,6 +780,9 @@ $kpi_pct = $kpi_total_kuota > 0 ? min(100, round(($kpi_total_plot / $kpi_total_k
                         ]) ?>)' class="inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-semibold text-white shadow-sm transition-all hover:opacity-90" style="background: linear-gradient(135deg, #004C63, #008C99);">
                             <i class="ph ph-buildings mr-1.5 text-sm"></i> Atur MMU Juri
                         </button>
+                        <?php else: ?>
+                        <span class="text-xs text-gray-400 italic">Hanya lihat</span>
+                        <?php endif; ?>
                     </td>
                 </tr>
                 <?php endforeach; ?>

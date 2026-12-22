@@ -3,6 +3,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 requireRole('mmu');
+requireRolePermission($pdo, 'mmu.menu_cetak');
 ensurePenugasanJuriSchema($pdo);
 ensureKategoriUjianSchema($pdo);
 $mmu_id = $_SESSION['mmu_id'];
