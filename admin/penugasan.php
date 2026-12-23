@@ -10,31 +10,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['action']) && $_POST['action'] == 'add') {
         $juri_id = (int)$_POST['juri_id'];
         $murid_id = (int)$_POST['murid_id'];
-        
-        if ($_POST['kategori_ujian_id'] === 'auto') {
-            $stmt = $pdo->prepare("SELECT kelas FROM murid WHERE id = ?");
-            $stmt->execute([$murid_id]);
-            $murid = $stmt->fetch();
-            $kelas = $murid ? strtoupper(trim($murid['kelas'])) : '';
-            
-            $kategoris_all = $pdo->query("SELECT id, nama_model FROM kategori_ujian")->fetchAll();
-            $kategori_map = [];
-            foreach ($kategoris_all as $kat) {
-                $kategori_map[trim($kat['nama_model'])] = (int)$kat['id'];
+
+        $stmt = $pdo->prepare("SELECT kelas FROM murid WHERE id = ?");
+        $stmt->execute([$murid_id]);
+        $murid = $stmt->fetch();
+        if (!$murid) {
+            header("Location: " . BASE_URL . "/admin/penugasan.php?error=invalid");
+            exit;
+        }
+        $kelas = trim((string)($murid['kelas'] ?? ''));
+
+        $kategoris_all = $pdo->query("SELECT id, nama_model FROM kategori_ujian ORDER BY id")->fetchAll();
+        $kategori_by_id = [];
+        $kategori_map = [];
+        foreach ($kategoris_all as $kat) {
+            $kategori_by_id[(int)$kat['id']] = trim($kat['nama_model']);
+            $kategori_map[strtolower(trim($kat['nama_model']))] = (int)$kat['id'];
+        }
+
+        $target_kategori_ids = [];
+        if (($_POST['kategori_ujian_id'] ?? '') === 'auto') {
+            foreach (getAllowedKategoriNamesForKelas($kelas) as $katName) {
+                $lk = strtolower(trim($katName));
+                if (isset($kategori_map[$lk])) {
+                    $target_kategori_ids[] = $kategori_map[$lk];
+                }
             }
-            
-            $target_kategori_ids = [];
-            if (preg_match('/\b(4|IV)\b/i', $kelas) || strpos($kelas, '4') !== false) {
-                if (isset($kategori_map['Al-Miftah 4'])) $target_kategori_ids[] = $kategori_map['Al-Miftah 4'];
-                if (isset($kategori_map['Al-Miftah 3 Fasal'])) $target_kategori_ids[] = $kategori_map['Al-Miftah 3 Fasal'];
-                if (isset($kategori_map['Baca Kitab 4'])) $target_kategori_ids[] = $kategori_map['Baca Kitab 4'];
-            } elseif (preg_match('/\b(5|V)\b/i', $kelas) && !preg_match('/\b(6|VI)\b/i', $kelas)) {
-                if (isset($kategori_map['Baca Kitab 5'])) $target_kategori_ids[] = $kategori_map['Baca Kitab 5'];
-            } elseif (preg_match('/\b(6|VI)\b/i', $kelas)) {
-                if (isset($kategori_map['Baca Kitab 6'])) $target_kategori_ids[] = $kategori_map['Baca Kitab 6'];
+            if (empty($target_kategori_ids)) {
+                header("Location: " . BASE_URL . "/admin/penugasan.php?error=kelas_mismatch");
+                exit;
             }
         } else {
-            $target_kategori_ids = [(int)$_POST['kategori_ujian_id']];
+            $kat_id_req = (int)($_POST['kategori_ujian_id'] ?? 0);
+            $kat_nama = $kategori_by_id[$kat_id_req] ?? '';
+            if ($kat_id_req <= 0 || $kat_nama === '' || !isKategoriAllowedForKelas($kelas, $kat_nama)) {
+                header("Location: " . BASE_URL . "/admin/penugasan.php?error=kelas_mismatch");
+                exit;
+            }
+            $target_kategori_ids = [$kat_id_req];
         }
 
         foreach ($target_kategori_ids as $kat_id) {
@@ -52,6 +65,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id = (int)$_POST['id'];
         $juri_id = (int)$_POST['juri_id'];
         $kategori_ujian_id = (int)$_POST['kategori_ujian_id'];
+
+        $stmtCheck = $pdo->prepare("SELECT m.kelas FROM penugasan p JOIN murid m ON p.murid_id = m.id WHERE p.id = ?");
+        $stmtCheck->execute([$id]);
+        $muridKelas = $stmtCheck->fetchColumn();
+
+        $stmtKat = $pdo->prepare("SELECT nama_model FROM kategori_ujian WHERE id = ?");
+        $stmtKat->execute([$kategori_ujian_id]);
+        $katNama = $stmtKat->fetchColumn();
+
+        if ($muridKelas === false || $katNama === false || !isKategoriAllowedForKelas($muridKelas, $katNama)) {
+            header("Location: " . BASE_URL . "/admin/penugasan.php?error=kelas_mismatch");
+            exit;
+        }
         
         $stmt = $pdo->prepare("UPDATE penugasan SET juri_id = ?, kategori_ujian_id = ? WHERE id = ?");
         $stmt->execute([$juri_id, $kategori_ujian_id, $id]);
@@ -74,15 +100,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $kategori_opt = $_POST['kategori_ujian_id'] ?? 'auto';
 
         // Map Nama Kategori ke ID
-        $kategoris_all = $pdo->query("SELECT id, nama_model FROM kategori_ujian")->fetchAll();
+        $kategoris_all = $pdo->query("SELECT id, nama_model FROM kategori_ujian ORDER BY id")->fetchAll();
         $kategori_map = [];
+        $kategori_by_id = [];
         foreach ($kategoris_all as $kat) {
-            $kategori_map[trim($kat['nama_model'])] = (int)$kat['id'];
+            $namaTrim = trim($kat['nama_model']);
+            $kategori_map[strtolower($namaTrim)] = (int)$kat['id'];
+            $kategori_by_id[(int)$kat['id']] = $namaTrim;
         }
 
         // Ambil juri eksisting dari kategori Al-Miftah 4 agar Al-Miftah 3 Fasal mengikuti plotting Al-Miftah 4
-        $alm4_id = $kategori_map['Al-Miftah 4'] ?? 0;
-        $alm3_fasal_id = $kategori_map['Al-Miftah 3 Fasal'] ?? 0;
+        $alm4_id = $kategori_map['al-miftah 4'] ?? 0;
         $alm4_juri_by_murid = [];
         if ($alm4_id > 0) {
             $st_alm4 = $pdo->prepare("SELECT murid_id, juri_id FROM penugasan WHERE kategori_ujian_id = ?");
@@ -126,38 +154,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $index_counter = 0;
 
             foreach ($murids_mmu as $murid) {
-                $murid_id = $murid['id'];
-                $kelas = strtoupper(trim($murid['kelas'] ?? ''));
+                $murid_id = (int)$murid['id'];
+                $kelas = trim((string)($murid['kelas'] ?? ''));
 
-                // Tentukan target kategori berdasarkan kelas
+                // Tentukan target kategori berdasarkan aturan kelas
                 $target_kategori_ids = [];
 
                 if ($kategori_opt !== 'auto' && is_numeric($kategori_opt) && (int)$kategori_opt > 0) {
-                    // Jika admin memilih 1 kategori spesifik
-                    $katOptInt = (int)$kategori_opt;
-                    if ($alm3_fasal_id > 0 && $katOptInt === $alm3_fasal_id) {
-                        if (!(preg_match('/\b(4|IV)\b/i', $kelas) || strpos($kelas, '4') !== false)) {
-                            continue;
-                        }
+                    // Jika admin memilih 1 kategori spesifik, tetap wajib sesuai kelas murid
+                    $katOptInt  = (int)$kategori_opt;
+                    $katOptNama = $kategori_by_id[$katOptInt] ?? '';
+                    if ($katOptNama === '' || !isKategoriAllowedForKelas($kelas, $katOptNama)) {
+                        continue;
                     }
                     $target_kategori_ids = [$katOptInt];
                 } else {
-                    // Otomatis sesuai Aturan Kelas:
-                    if (preg_match('/\b(4|IV)\b/i', $kelas) || strpos($kelas, '4') !== false) {
-                        if (isset($kategori_map['Al-Miftah 4'])) $target_kategori_ids[] = $kategori_map['Al-Miftah 4'];
-                        if (isset($kategori_map['Al-Miftah 3 Fasal'])) $target_kategori_ids[] = $kategori_map['Al-Miftah 3 Fasal'];
-                        if (isset($kategori_map['Baca Kitab 4'])) $target_kategori_ids[] = $kategori_map['Baca Kitab 4'];
-                    } elseif (preg_match('/\b(5|V)\b/i', $kelas) && !preg_match('/\b(6|VI)\b/i', $kelas)) {
-                        if (isset($kategori_map['Baca Kitab 5'])) $target_kategori_ids[] = $kategori_map['Baca Kitab 5'];
-                    } elseif (preg_match('/\b(6|VI)\b/i', $kelas)) {
-                        if (isset($kategori_map['Baca Kitab 6'])) $target_kategori_ids[] = $kategori_map['Baca Kitab 6'];
+                    foreach (getAllowedKategoriNamesForKelas($kelas) as $katName) {
+                        $lk = strtolower(trim($katName));
+                        if (isset($kategori_map[$lk])) {
+                            $target_kategori_ids[] = $kategori_map[$lk];
+                        }
                     }
+                }
+
+                if (empty($target_kategori_ids)) {
+                    continue;
                 }
 
                 // Pick ONE juri for this student (ikuti plotting Al-Miftah 4 jika sudah ada)
                 $round_robin_juri = $juri_ids[$index_counter % $juri_count];
                 $index_counter++;
-                $juri_id = $alm4_juri_by_murid[(int)$murid_id] ?? $round_robin_juri;
+                $juri_id = $alm4_juri_by_murid[$murid_id] ?? $round_robin_juri;
 
                 foreach ($target_kategori_ids as $kat_id) {
                     // Cek penugasan agar murid tidak diplot ke juri lain untuk kategori yang sama
@@ -171,6 +198,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     $stmt_insert = $pdo->prepare("INSERT INTO penugasan (juri_id, murid_id, kategori_ujian_id) VALUES (?, ?, ?)");
                     $stmt_insert->execute([$juri_id, $murid_id, $kat_id]);
+                    if ($alm4_id > 0 && $kat_id === $alm4_id) {
+                        $alm4_juri_by_murid[$murid_id] = (int)$juri_id;
+                    }
                     $inserted++;
                 }
             }
@@ -197,13 +227,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $juri_map = [];
                 foreach ($juris as $j) $juri_map[strtolower(trim($j['username']))] = $j['id'];
 
-                $murids = $pdo->query("SELECT id, nis FROM murid WHERE nis IS NOT NULL AND nis != ''")->fetchAll();
+                $murids = $pdo->query("SELECT id, nis, kelas FROM murid WHERE nis IS NOT NULL AND nis != ''")->fetchAll();
                 $murid_map = [];
-                foreach ($murids as $m) $murid_map[strtolower(trim($m['nis']))] = $m['id'];
+                foreach ($murids as $m) {
+                    $murid_map[strtolower(trim($m['nis']))] = [
+                        'id'    => (int)$m['id'],
+                        'kelas' => trim((string)($m['kelas'] ?? '')),
+                    ];
+                }
 
                 $kategoris_all = $pdo->query("SELECT id, nama_model FROM kategori_ujian")->fetchAll();
                 $kategori_map = [];
-                foreach ($kategoris_all as $kat) $kategori_map[strtolower(trim($kat['nama_model']))] = $kat['id'];
+                foreach ($kategoris_all as $kat) $kategori_map[strtolower(trim($kat['nama_model']))] = ['id' => (int)$kat['id'], 'nama_model' => trim($kat['nama_model'])];
 
                 set_time_limit(0);
                 ini_set('memory_limit', '-1');
@@ -226,10 +261,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $skipped++;
                             continue;
                         }
+
+                        if (!isKategoriAllowedForKelas($murid_map[$nis]['kelas'], $kategori_map[$kategori]['nama_model'])) {
+                            $skipped++;
+                            continue;
+                        }
                         
-                        $murid_id = $murid_map[$nis];
+                        $murid_id = $murid_map[$nis]['id'];
                         $juri_id = $juri_map[$username];
-                        $kat_id = $kategori_map[$kategori];
+                        $kat_id = $kategori_map[$kategori]['id'];
 
                         // Check if exists
                         $check_stmt->execute([$murid_id, $kat_id]);
@@ -267,6 +307,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $search = $_GET['search'] ?? '';
 $filter_mmu = $_GET['mmu'] ?? '';
 $filter_juri = $_GET['juri'] ?? '';
+$filter_kategori = $_GET['kategori'] ?? '';
 $page = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
 $per_page = 10;
 $offset = ($page - 1) * $per_page;
@@ -291,6 +332,11 @@ if ($filter_mmu !== '') {
 if ($filter_juri !== '') {
     $conditions[] = "p.juri_id = ?";
     $params[] = (int)$filter_juri;
+}
+
+if ($filter_kategori !== '') {
+    $conditions[] = "p.kategori_ujian_id = ?";
+    $params[] = (int)$filter_kategori;
 }
 
 if (!empty($conditions)) {
@@ -365,7 +411,7 @@ if (isset($_GET['export']) && $_GET['export'] == 'template_import') {
 }
 
 $juris = $pdo->query("SELECT id, nama_lengkap FROM users WHERE role = 'juri' ORDER BY nama_lengkap")->fetchAll();
-$murids = $pdo->query("SELECT m.id, m.nama_murid, mmu.nama_mmu FROM murid m JOIN mmu ON m.mmu_id = mmu.id ORDER BY m.nama_murid")->fetchAll();
+$murids = $pdo->query("SELECT m.id, m.nama_murid, m.kelas, mmu.nama_mmu FROM murid m JOIN mmu ON m.mmu_id = mmu.id ORDER BY m.nama_murid")->fetchAll();
 $kategoris = $pdo->query("SELECT id, nama_model FROM kategori_ujian ORDER BY id")->fetchAll();
 $mmus_list = $pdo->query("SELECT id, nama_mmu FROM mmu ORDER BY nama_mmu")->fetchAll();
 ?>
@@ -426,6 +472,8 @@ $mmus_list = $pdo->query("SELECT id, nama_mmu FROM mmu ORDER BY nama_mmu")->fetc
             Gagal! Format file import harus CSV.
         <?php elseif($_GET['error'] == 'upload_failed'): ?>
             Gagal membaca file upload.
+        <?php elseif($_GET['error'] == 'kelas_mismatch'): ?>
+            Kategori ujian tidak sesuai dengan kelas murid! Aturan: <strong>Kelas 4</strong> (Al-Miftah 4, Al-Miftah 3 Fasal, Baca Kitab 4), <strong>Kelas 5</strong> (Baca Kitab 5), <strong>Kelas 6</strong> (Baca Kitab 6).
         <?php else: ?>
             Terjadi kesalahan.
         <?php endif; ?>
@@ -469,11 +517,20 @@ $mmus_list = $pdo->query("SELECT id, nama_mmu FROM mmu ORDER BY nama_mmu")->fetc
                     <?php endforeach; ?>
                 </select>
             </div>
+
+            <div class="flex-1 min-w-[120px] md:min-w-[150px]">
+                <select name="kategori" onchange="this.form.submit()" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca/50 focus:border-tosca outline-none bg-white">
+                    <option value="">Semua Kategori</option>
+                    <?php foreach($kategoris as $kf): ?>
+                        <option value="<?= $kf['id'] ?>" <?= $filter_kategori == $kf['id'] ? 'selected' : '' ?>><?= htmlspecialchars($kf['nama_model']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
         </div>
 
         <button type="submit" class="hidden md:block px-4 py-2 text-sm bg-gray-100 text-gray-700 font-medium rounded-xl hover:bg-gray-200 transition-colors">Cari</button>
 
-        <?php if($search || $filter_mmu || $filter_juri): ?>
+        <?php if($search || $filter_mmu || $filter_juri || $filter_kategori): ?>
         <a href="<?= BASE_URL ?>/admin/penugasan.php" class="px-3 py-2 text-sm text-gray-500 hover:text-gray-700 underline transition-colors shrink-0">Reset</a>
         <?php endif; ?>
     </form>
@@ -485,6 +542,7 @@ $mmus_list = $pdo->query("SELECT id, nama_mmu FROM mmu ORDER BY nama_mmu")->fetc
         if($search) $export_params['search'] = $search;
         if($filter_mmu) $export_params['mmu'] = $filter_mmu;
         if($filter_juri) $export_params['juri'] = $filter_juri;
+        if($filter_kategori) $export_params['kategori'] = $filter_kategori;
         $export_qs = http_build_query($export_params);
         ?>
         <a href="<?= BASE_URL ?>/admin/penugasan.php?<?= $export_qs ?>" class="px-3 py-2 text-sm border border-tosca text-tosca rounded-xl hover:bg-tosca/5 transition-colors flex items-center shrink-0">
@@ -547,7 +605,7 @@ $mmus_list = $pdo->query("SELECT id, nama_mmu FROM mmu ORDER BY nama_mmu")->fetc
                         <?php endif; ?>
                     </td>
                     <td class="py-2.5 px-3 text-right whitespace-nowrap">
-                        <button onclick="openEditModal(<?= $p['id'] ?>, <?= $p['juri_id'] ?>, '<?= htmlspecialchars(addslashes($p['nama_murid'])) ?> (<?= htmlspecialchars(addslashes($p['nama_mmu'])) ?>)', <?= $p['kategori_ujian_id'] ?>)" class="p-2 text-blue-500 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors mr-1" title="Edit Juri & Kategori">
+                        <button onclick="openEditModal(<?= $p['id'] ?>, <?= $p['juri_id'] ?>, '<?= htmlspecialchars(addslashes($p['nama_murid'])) ?> (<?= htmlspecialchars(addslashes($p['nama_mmu'])) ?>)', <?= $p['kategori_ujian_id'] ?>, '<?= htmlspecialchars(addslashes($p['kelas'] ?? '')) ?>')" class="p-2 text-blue-500 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors mr-1" title="Edit Juri & Kategori">
                             <i class="ph ph-pencil-simple text-lg"></i>
                         </button>
                         <form method="POST" action="" class="inline-block" onsubmit="return confirm('Hapus penugasan ini? Jika nilai sudah diinput, maka data nilai akan ikut terhapus!');">
@@ -575,6 +633,7 @@ $mmus_list = $pdo->query("SELECT id, nama_mmu FROM mmu ORDER BY nama_mmu")->fetc
     if ($search !== '') $additional_params['search'] = $search;
     if ($filter_mmu !== '') $additional_params['mmu'] = $filter_mmu;
     if ($filter_juri !== '') $additional_params['juri'] = $filter_juri;
+    if ($filter_kategori !== '') $additional_params['kategori'] = $filter_kategori;
     renderPagination($total_pages, $page, '', $additional_params);
     ?>
 </div>
@@ -645,22 +704,23 @@ $mmus_list = $pdo->query("SELECT id, nama_mmu FROM mmu ORDER BY nama_mmu")->fetc
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">Pilih Murid (Peserta)</label>
-                    <select name="murid_id" required class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca">
-                        <option value="">-- Pilih Murid --</option>
+                    <select name="murid_id" id="add-murid" onchange="filterKategoriOptionsByKelas('add-murid', 'add-kategori', 'add-kelas-hint')" required class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca">
+                        <option value="" data-kelas="">-- Pilih Murid --</option>
                         <?php foreach($murids as $m): ?>
-                            <option value="<?= $m['id'] ?>"><?= htmlspecialchars($m['nama_murid']) ?> (<?= htmlspecialchars($m['nama_mmu']) ?>)</option>
+                            <option value="<?= $m['id'] ?>" data-kelas="<?= htmlspecialchars($m['kelas'] ?? '') ?>"><?= htmlspecialchars($m['nama_murid']) ?> (<?= htmlspecialchars($m['nama_mmu']) ?><?= !empty($m['kelas']) ? ' • Kls ' . htmlspecialchars($m['kelas']) : '' ?>)</option>
                         <?php endforeach; ?>
                     </select>
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">Kategori Ujian</label>
-                    <select name="kategori_ujian_id" required class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca">
-                        <option value="auto">Otomatis Sesuai Kelas (Disarankan)</option>
-                        <option value="">-- Atau Pilih Manual --</option>
+                    <select name="kategori_ujian_id" id="add-kategori" required class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca">
+                        <option value="auto" data-model="auto">Otomatis Sesuai Kelas (Disarankan)</option>
+                        <option value="" data-model="placeholder" disabled>-- Atau Pilih Sesuai Kelas --</option>
                         <?php foreach($kategoris as $k): ?>
-                            <option value="<?= $k['id'] ?>"><?= htmlspecialchars($k['nama_model']) ?></option>
+                            <option value="<?= $k['id'] ?>" data-model="<?= htmlspecialchars($k['nama_model']) ?>"><?= htmlspecialchars($k['nama_model']) ?></option>
                         <?php endforeach; ?>
                     </select>
+                    <p id="add-kelas-hint" class="text-xs text-gray-400 mt-1">Pilih murid terlebih dahulu untuk menyesuaikan kategori ujian dengan kelasnya.</p>
                 </div>
             </div>
             <div class="mt-6 flex justify-end space-x-3">
@@ -700,9 +760,10 @@ $mmus_list = $pdo->query("SELECT id, nama_mmu FROM mmu ORDER BY nama_mmu")->fetc
                     <label class="block text-sm font-medium text-gray-700 mb-1">Kategori Ujian</label>
                     <select name="kategori_ujian_id" id="edit-kategori" required class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca">
                         <?php foreach($kategoris as $k): ?>
-                            <option value="<?= $k['id'] ?>"><?= htmlspecialchars($k['nama_model']) ?></option>
+                            <option value="<?= $k['id'] ?>" data-model="<?= htmlspecialchars($k['nama_model']) ?>"><?= htmlspecialchars($k['nama_model']) ?></option>
                         <?php endforeach; ?>
                     </select>
+                    <p id="edit-kelas-hint" class="text-xs text-gray-400 mt-1"></p>
                 </div>
             </div>
             <div class="mt-6 flex justify-end space-x-3">
@@ -748,11 +809,86 @@ $mmus_list = $pdo->query("SELECT id, nama_mmu FROM mmu ORDER BY nama_mmu")->fetc
 </div>
 
 <script>
-function openEditModal(id, juriId, muridNama, kategoriId) {
+function getTingkatKelasJs(kelasRaw) {
+    const k = String(kelasRaw || '').toUpperCase().trim();
+    if (!k) return null;
+    if (/(?:^|[^0-9])4(?:[^0-9]|$)/.test(k) || /\bIV\b/.test(k)) return 4;
+    if (/(?:^|[^0-9])5(?:[^0-9]|$)/.test(k) || (/\bV\b/.test(k) && !/\b(IV|VI)\b/.test(k))) return 5;
+    if (/(?:^|[^0-9])6(?:[^0-9]|$)/.test(k) || /\bVI\b/.test(k)) return 6;
+    return null;
+}
+
+function getAllowedModelsForTingkat(tingkat) {
+    if (tingkat === 4) return ['al-miftah 4', 'al-miftah 3 fasal', 'baca kitab 4'];
+    if (tingkat === 5) return ['baca kitab 5'];
+    if (tingkat === 6) return ['baca kitab 6'];
+    return [];
+}
+
+function applyKelasFilterToSelect(kelasRaw, selectEl, hintEl) {
+    const tingkat = getTingkatKelasJs(kelasRaw);
+    const allowed = getAllowedModelsForTingkat(tingkat);
+    let firstValidValue = null;
+
+    Array.from(selectEl.options).forEach(opt => {
+        const modelAttr = (opt.dataset.model || '').trim().toLowerCase();
+        if (modelAttr === 'auto') {
+            opt.hidden = false;
+            opt.disabled = false;
+            return;
+        }
+        if (modelAttr === 'placeholder') {
+            opt.hidden = false;
+            opt.disabled = true;
+            return;
+        }
+        if (tingkat === null) {
+            opt.hidden = false;
+            opt.disabled = false;
+            return;
+        }
+        const ok = allowed.includes(modelAttr);
+        opt.hidden = !ok;
+        opt.disabled = !ok;
+        if (ok && firstValidValue === null) {
+            firstValidValue = opt.value;
+        }
+    });
+
+    const selectedOpt = selectEl.options[selectEl.selectedIndex];
+    if (selectedOpt && selectedOpt.disabled && firstValidValue !== null) {
+        selectEl.value = firstValidValue;
+    }
+
+    if (hintEl) {
+        if (tingkat === 4) {
+            hintEl.textContent = 'Kelas 4: Al-Miftah 4, Al-Miftah 3 Fasal, Baca Kitab 4.';
+        } else if (tingkat === 5) {
+            hintEl.textContent = 'Kelas 5: Baca Kitab 5.';
+        } else if (tingkat === 6) {
+            hintEl.textContent = 'Kelas 6: Baca Kitab 6.';
+        } else {
+            hintEl.textContent = 'Pastikan kelas murid diisi 4, 5, atau 6 agar sesuai kategori ujian.';
+        }
+    }
+}
+
+function filterKategoriOptionsByKelas(muridSelectId, kategoriSelectId, hintId) {
+    const muridSel = document.getElementById(muridSelectId);
+    const katSel = document.getElementById(kategoriSelectId);
+    const hintEl = document.getElementById(hintId);
+    const opt = muridSel.options[muridSel.selectedIndex];
+    const kelasRaw = opt ? (opt.dataset.kelas || '') : '';
+    applyKelasFilterToSelect(kelasRaw, katSel, hintEl);
+}
+
+function openEditModal(id, juriId, muridNama, kategoriId, muridKelas) {
     document.getElementById('edit-id').value = id;
     document.getElementById('edit-juri').value = juriId;
-    document.getElementById('edit-murid-nama').value = muridNama;
-    document.getElementById('edit-kategori').value = kategoriId;
+    document.getElementById('edit-murid-nama').value = muridNama + (muridKelas ? (' [Kelas ' + muridKelas + ']') : '');
+    const editKatSel = document.getElementById('edit-kategori');
+    editKatSel.value = kategoriId;
+    applyKelasFilterToSelect(muridKelas || '', editKatSel, document.getElementById('edit-kelas-hint'));
     document.getElementById('modal-edit').classList.remove('hidden');
 }
 </script>

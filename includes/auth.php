@@ -145,6 +145,49 @@ function ensureKategoriUjianSchema(PDO $pdo) {
     }
 }
 
+function getTingkatKelas($kelas) {
+    $k = strtoupper(trim((string)$kelas));
+    if ($k === '') return null;
+    if (preg_match('/(?:^|[^0-9])4(?:[^0-9]|$)/', $k) || preg_match('/\bIV\b/', $k)) {
+        return 4;
+    }
+    if (preg_match('/(?:^|[^0-9])5(?:[^0-9]|$)/', $k) || (preg_match('/\bV\b/', $k) && !preg_match('/\b(IV|VI)\b/', $k))) {
+        return 5;
+    }
+    if (preg_match('/(?:^|[^0-9])6(?:[^0-9]|$)/', $k) || preg_match('/\bVI\b/', $k)) {
+        return 6;
+    }
+    return null;
+}
+
+function getAllowedKategoriNamesForKelas($kelas) {
+    $tingkat = getTingkatKelas($kelas);
+    if ($tingkat === 4) {
+        return ['Al-Miftah 4', 'Al-Miftah 3 Fasal', 'Baca Kitab 4'];
+    }
+    if ($tingkat === 5) {
+        return ['Baca Kitab 5'];
+    }
+    if ($tingkat === 6) {
+        return ['Baca Kitab 6'];
+    }
+    return [];
+}
+
+function isKategoriAllowedForKelas($kelas, $namaModel) {
+    $allowed = getAllowedKategoriNamesForKelas($kelas);
+    if (empty($allowed)) {
+        return false;
+    }
+    $target = strtolower(trim((string)$namaModel));
+    foreach ($allowed as $name) {
+        if (strtolower(trim($name)) === $target) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function isAlMiftah3Fasal($modelName) {
     return stripos(trim((string)$modelName), '3 Fasal') !== false;
 }
