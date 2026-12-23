@@ -21,6 +21,9 @@ uploads/*
 !uploads/lampiran/
 uploads/lampiran/*
 !uploads/lampiran/.gitkeep
+!uploads/soal_ujian/
+uploads/soal_ujian/*
+!uploads/soal_ujian/.gitkeep
 
 # ---------------------------------------------------------
 # 3. File Sementara, Uji Coba, Skrip Perbaikan & Log

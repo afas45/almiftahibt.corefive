@@ -107,6 +107,10 @@ if (!defined('BASE_URL')) {
                     <i class="ph ph-printer"></i>
                     <span class="sidebar-text">Cetak Kolom Nilai</span>
                 </a>
+                <a href="<?= BASE_URL ?>/admin/soal_ujian.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'soal_ujian.php' ? 'active' : '' ?>">
+                    <i class="ph ph-file-pdf"></i>
+                    <span class="sidebar-text">Soal Ujian</span>
+                </a>
             </div>
 
             <div class="nav-section">
@@ -210,6 +214,12 @@ if (!defined('BASE_URL')) {
                 <a href="<?= BASE_URL ?>/juri/penugasan.php" class="nav-link <?= in_array(basename($_SERVER['PHP_SELF']), ['penugasan.php', 'input_nilai.php'], true) ? 'active' : '' ?>">
                     <i class="ph ph-pencil-simple-line"></i>
                     <span class="sidebar-text">Input Nilai</span>
+                </a>
+                <?php endif; ?>
+                <?php if (!isset($pdo) || hasRolePermission($pdo, 'juri.menu_soal_ujian')): ?>
+                <a href="<?= BASE_URL ?>/juri/soal_ujian.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) == 'soal_ujian.php' ? 'active' : '' ?>">
+                    <i class="ph ph-file-pdf"></i>
+                    <span class="sidebar-text">Soal Ujian</span>
                 </a>
                 <?php endif; ?>
                 <?php if (!isset($pdo) || hasRolePermission($pdo, 'juri.menu_saran')): ?>

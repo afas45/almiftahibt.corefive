@@ -16,6 +16,7 @@ function getRolePermissionsCatalog() {
             'menus'       => [
                 'juri.menu_dashboard'   => '/juri/dashboard.php',
                 'juri.menu_input_nilai' => '/juri/penugasan.php',
+                'juri.menu_soal_ujian'  => '/juri/soal_ujian.php',
                 'juri.menu_saran'       => '/juri/saran_lampiran.php',
             ],
             'matrix' => [
@@ -40,6 +41,16 @@ function getRolePermissionsCatalog() {
                     'export'     => 'juri.penugasan_export',
                 ],
                 [
+                    'menu_label' => 'Soal Ujian',
+                    'menu_desc'  => 'Tampilan PDF soal ukuran A4 per kategori',
+                    'menu_icon'  => 'ph-file-pdf',
+                    'view'       => 'juri.menu_soal_ujian',
+                    'create'     => null,
+                    'edit'       => null,
+                    'delete'     => null,
+                    'export'     => 'juri.soal_download',
+                ],
+                [
                     'menu_label' => 'Saran & Lampiran',
                     'menu_desc'  => 'Catatan temuan, usulan, dan upload file',
                     'menu_icon'  => 'ph-note-pencil',
@@ -53,10 +64,12 @@ function getRolePermissionsCatalog() {
             'permissions' => [
                 'juri.menu_dashboard'   => ['group' => 'Akses Menu', 'type' => 'menu',   'label' => 'Buka Menu Dashboard',       'desc' => 'Melihat ringkasan progres tugas penilaian juri.',               'default' => true],
                 'juri.menu_input_nilai' => ['group' => 'Akses Menu', 'type' => 'menu',   'label' => 'Buka Menu Input Nilai',     'desc' => 'Melihat daftar murid yang ditugaskan kepada juri.',             'default' => true],
+                'juri.menu_soal_ujian'  => ['group' => 'Akses Menu', 'type' => 'menu',   'label' => 'Buka Menu Soal Ujian',      'desc' => 'Melihat & mencetak lembar soal ujian PDF ukuran A4 per kategori.','default' => true],
                 'juri.menu_saran'       => ['group' => 'Akses Menu', 'type' => 'menu',   'label' => 'Buka Menu Saran & Lampiran','desc' => 'Melihat halaman catatan temuan, usulan, dan lampiran.',         'default' => true],
                 'juri.nilai_create'     => ['group' => 'Editing & Aksi', 'type' => 'action', 'label' => 'Input Nilai Baru',       'desc' => 'Menyimpan nilai baru untuk murid yang belum dinilai.',          'default' => true],
                 'juri.nilai_edit'       => ['group' => 'Editing & Aksi', 'type' => 'action', 'label' => 'Edit Nilai Tersimpan',   'desc' => 'Mengubah kembali nilai murid yang sudah berstatus selesai.',    'default' => true],
                 'juri.penugasan_export' => ['group' => 'Editing & Aksi', 'type' => 'action', 'label' => 'Export CSV Tugas',       'desc' => 'Mengunduh daftar penugasan murid juri ke file CSV.',            'default' => true],
+                'juri.soal_download'    => ['group' => 'Editing & Aksi', 'type' => 'action', 'label' => 'Download PDF Soal',      'desc' => 'Mengunduh file PDF soal ujian dari menu Soal Ujian.',           'default' => true],
                 'juri.saran_create'     => ['group' => 'Editing & Aksi', 'type' => 'action', 'label' => 'Tambah Saran/Lampiran',  'desc' => 'Menambahkan catatan temuan, usulan, dan upload file baru.',     'default' => true],
                 'juri.saran_edit'       => ['group' => 'Editing & Aksi', 'type' => 'action', 'label' => 'Edit Saran/Lampiran',    'desc' => 'Mengubah catatan saran atau mengganti lampiran yang sudah ada.','default' => true],
                 'juri.saran_delete'     => ['group' => 'Editing & Aksi', 'type' => 'action', 'label' => 'Hapus Saran/Lampiran',   'desc' => 'Menghapus catatan saran dan lampiran milik juri.',              'default' => true],
