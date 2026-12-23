@@ -168,7 +168,7 @@ function getRolePermissionsCatalog() {
                 ],
                 [
                     'menu_label' => 'Cetak Form Kosong',
-                    'menu_desc'  => 'Generate & cetak lembar kolom nilai kosong',
+                    'menu_desc'  => 'Preview & cetak lembar kolom nilai kosong',
                     'menu_icon'  => 'ph-printer',
                     'view'       => 'mmu.menu_cetak',
                     'create'     => null,

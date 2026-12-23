@@ -1,20 +1,29 @@
 <?php
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/cetak_settings.php';
 
 requireRole('mmu');
 requireRolePermission($pdo, 'mmu.menu_cetak');
 ensurePenugasanJuriSchema($pdo);
 ensureKategoriUjianSchema($pdo);
+ensureCetakSettingsSchema($pdo);
 $mmu_id = $_SESSION['mmu_id'];
 
+// Pengaturan logo & header hanya dapat diubah oleh Admin
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    header("Location: " . BASE_URL . "/mmu/cetak_kosong.php");
+    exit;
+}
+
+$cetakSettings   = getCetakSettings($pdo);
 $kategori_id     = isset($_GET['kategori_id']) ? (int)$_GET['kategori_id'] : 0;
 $juri_id_filter  = isset($_GET['juri_id'])     ? (int)$_GET['juri_id']     : 0;
 $kelas_filter    = trim($_GET['kelas'] ?? '');
 $tanggal_filter  = trim($_GET['tanggal_ujian'] ?? '');
 $filter_type     = $_GET['filter_type'] ?? 'mmu';
-$tahun_pelajaran = trim($_GET['tahun_pelajaran'] ?? '1447-1448 H');
-$judul_ujian     = trim($_GET['judul_ujian'] ?? 'IMDA I');
+$tahun_pelajaran = $cetakSettings['tahun_pelajaran'];
+$judul_ujian     = $cetakSettings['judul_ujian'];
 
 $kategoris = $pdo->query("SELECT id, nama_model FROM kategori_ujian ORDER BY id")->fetchAll();
 $kelas_list = $pdo->prepare("SELECT DISTINCT m.kelas FROM murid m JOIN penugasan p ON m.id = p.murid_id WHERE m.mmu_id = ? AND m.kelas IS NOT NULL AND m.kelas != '' ORDER BY m.kelas ASC");
@@ -111,23 +120,40 @@ foreach ($murid_list as $m) {
 <div class="mb-6 flex flex-col md:flex-row md:items-center justify-between no-print">
     <div>
         <h2 class="text-2xl font-bold text-gray-800">Cetak Kolom Nilai</h2>
-        <p class="text-gray-500">Generate lembar kolom nilai sesuai format resmi.</p>
+        <p class="text-gray-500">Preview dan cetak lembar kolom nilai sesuai format resmi.</p>
     </div>
+</div>
+
+<!-- Info Kop Resmi (Read-only, dikelola Admin) -->
+<div class="bg-white px-5 py-3.5 rounded-2xl shadow-sm border border-gray-100 mb-4 no-print flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+        <?php if ($cetakSettings['logo_data'] !== ''): ?>
+            <div class="border border-gray-200 rounded-xl p-1 bg-gray-50 shrink-0">
+                <img src="<?= htmlspecialchars($cetakSettings['logo_data']) ?>" alt="Logo Kop" class="h-9 w-auto object-contain rounded-lg">
+            </div>
+        <?php else: ?>
+            <div class="w-10 h-10 rounded-xl bg-gray-100 text-gray-400 flex items-center justify-center shrink-0">
+                <i class="ph ph-image text-xl"></i>
+            </div>
+        <?php endif; ?>
+        <div>
+            <div class="text-xs font-bold text-gray-800">
+                Header Kop: <?= htmlspecialchars($cetakSettings['judul_ujian']) ?> &bull; Tahun Pelajaran <?= htmlspecialchars($cetakSettings['tahun_pelajaran']) ?>
+            </div>
+            <?php if ($cetakSettings['sub_header'] !== ''): ?>
+                <div class="text-[11px] text-gray-500"><?= htmlspecialchars($cetakSettings['sub_header']) ?></div>
+            <?php endif; ?>
+            <div class="text-[11px] text-gray-400">Logo &amp; header mengikuti pengaturan pusat dari Admin.</div>
+        </div>
+    </div>
+    <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-600">
+        <i class="ph ph-lock-simple mr-1"></i> Dikelola Admin
+    </span>
 </div>
 
 <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 mb-6 no-print">
     <form method="GET" action="" class="space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div>
-                <label class="block text-xs font-semibold text-gray-600 mb-1">Tahun Pelajaran</label>
-                <input type="text" name="tahun_pelajaran" value="<?= htmlspecialchars($tahun_pelajaran) ?>"
-                       class="w-full px-3 py-1.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-sm">
-            </div>
-            <div>
-                <label class="block text-xs font-semibold text-gray-600 mb-1">Judul Ujian</label>
-                <input type="text" name="judul_ujian" value="<?= htmlspecialchars($judul_ujian) ?>"
-                       class="w-full px-3 py-1.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-sm">
-            </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <label class="block text-xs font-semibold text-gray-600 mb-1">Kategori Ujian</label>
                 <select name="kategori_id" required class="w-full px-3 py-1.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-sm">
@@ -178,23 +204,9 @@ foreach ($murid_list as $m) {
                     <?php endforeach; ?>
                 </select>
             </div>
-            <div>
-                <label class="block text-xs font-semibold text-gray-600 mb-1">Logo Kop (Opsional)</label>
-                <div class="flex items-center gap-2">
-                    <label class="cursor-pointer flex-1 flex items-center justify-between px-3 py-1.5 border border-dashed border-gray-300 rounded-xl hover:border-tosca hover:bg-tosca/5 transition-all text-xs text-gray-500">
-                        <span id="logo-label" class="truncate">Pilih file logo...</span>
-                        <i class="ph ph-upload-simple text-gray-400 text-base ml-2"></i>
-                        <input type="file" id="logo-input" accept="image/*" class="hidden" onchange="previewLogo(this)">
-                    </label>
-                    <div id="logo-preview-wrap" class="hidden border border-gray-200 rounded-xl p-0.5 bg-gray-50">
-                        <img id="logo-preview" src="" alt="Logo" class="h-8 w-auto object-contain rounded-lg">
-                    </div>
-                    <button type="button" id="btn-remove-logo" onclick="removeLogo()" class="hidden text-xs text-red-500 hover:underline"><i class="ph ph-trash text-base"></i></button>
-                </div>
-            </div>
             <div class="flex gap-2">
-                <button type="submit" class="btn-primary flex-1 py-1.5 px-3 rounded-xl shadow-md text-sm font-semibold whitespace-nowrap flex items-center justify-center">
-                    <i class="ph ph-file-text mr-1.5 text-base"></i> Generate
+                <button type="submit" class="btn-primary flex-1 py-1.5 px-4 rounded-xl shadow-md text-sm font-semibold whitespace-nowrap flex items-center justify-center">
+                    <i class="ph ph-eye mr-1.5 text-base"></i> Preview
                 </button>
                 <?php if(count($murid_list) > 0): ?>
                 <button type="button" onclick="window.print()" class="py-1.5 px-3 rounded-xl shadow-md border border-gray-200 text-gray-700 hover:bg-gray-50 bg-white text-sm font-semibold whitespace-nowrap flex items-center justify-center">
@@ -277,19 +289,7 @@ foreach ($murid_list as $m) {
 <div class="print-page bg-white rounded-2xl shadow-xl border border-gray-200 mx-auto mb-6 print:mb-0 print:border-none print:shadow-none print:rounded-none" style="padding: 10mm 12mm; font-family: 'Aptos', 'Calibri', 'Segoe UI', sans-serif; <?= $paper_style ?>">
 
     <!-- HEADER -->
-    <table style="width:100%; border-collapse:collapse; margin-bottom:2px;">
-        <tr>
-            <td style="width:40%; vertical-align:middle; padding-right:12px;">
-                <div id="logo-container-<?= $pg ?>" class="logo-container" style="width:100%; max-width:260px; height:60px; border:1px dashed #bbb; border-radius:8px; display:flex; align-items:center; justify-content:flex-start; color:#aaa; font-size:12px;">
-                    Tanpa Logo
-                </div>
-            </td>
-            <td style="vertical-align:middle; text-align:right;">
-                <div style="font-size:17px; font-weight:800; text-transform:uppercase; letter-spacing:0.5px; font-family:'Aptos','Calibri',sans-serif;"><?= htmlspecialchars($judul_kolom) ?></div>
-                <div style="font-size:12px; margin-top:3px; font-family:'Aptos','Calibri',sans-serif;">Tahun Pelajaran <?= htmlspecialchars($tahun_pelajaran) ?></div>
-            </td>
-        </tr>
-    </table>
+    <?= renderCetakKopHeaderHtml($cetakSettings, $judul_kolom, $pg) ?>
 
     <hr style="border:1.5px solid #000; margin:6px 0 8px 0;">
 
@@ -538,83 +538,6 @@ function toggleMMUFilters() {
     }
 }
 
-function applyLogo(base64, filename) {
-    document.querySelectorAll('.logo-container').forEach(lc => {
-        lc.innerHTML = '<img src="'+base64+'" style="max-height:60px; max-width:250px; object-fit:contain; object-position:left;">';
-        lc.style.border = 'none';
-    });
-    document.getElementById('logo-preview-wrap').classList.remove('hidden');
-    document.getElementById('logo-preview').src = base64;
-    document.getElementById('logo-label').textContent = filename;
-    document.getElementById('btn-remove-logo').classList.remove('hidden');
-}
-
-function previewLogo(input) {
-    if (input.files && input.files[0]) {
-        const file = input.files[0];
-        const reader = new FileReader();
-        reader.onload = function(e) {
-            const img = new Image();
-            img.onload = function() {
-                const canvas = document.createElement('canvas');
-                const ctx = canvas.getContext('2d');
-                const MAX_WIDTH = 300;
-                const MAX_HEIGHT = 150;
-                let width = img.width;
-                let height = img.height;
-
-                if (width > height) {
-                    if (width > MAX_WIDTH) {
-                        height *= MAX_WIDTH / width;
-                        width = MAX_WIDTH;
-                    }
-                } else {
-                    if (height > MAX_HEIGHT) {
-                        width *= MAX_HEIGHT / height;
-                        height = MAX_HEIGHT;
-                    }
-                }
-                canvas.width = width;
-                canvas.height = height;
-                ctx.drawImage(img, 0, 0, width, height);
-                const dataUrl = canvas.toDataURL('image/png', 0.8);
-
-                try {
-                    localStorage.setItem('savedKopLogo', dataUrl);
-                    localStorage.setItem('savedKopLogoName', file.name);
-                    applyLogo(dataUrl, file.name);
-                } catch(err) {
-                    alert('Gagal menyimpan logo. Logo mungkin terlalu besar.');
-                }
-            };
-            img.src = e.target.result;
-        };
-        reader.readAsDataURL(file);
-    }
-}
-
-function removeLogo() {
-    localStorage.removeItem('savedKopLogo');
-    localStorage.removeItem('savedKopLogoName');
-    
-    document.getElementById('logo-input').value = '';
-    document.getElementById('logo-preview-wrap').classList.add('hidden');
-    document.getElementById('logo-preview').src = '';
-    document.getElementById('logo-label').textContent = 'Pilih file logo...';
-    document.getElementById('btn-remove-logo').classList.add('hidden');
-    document.querySelectorAll('.logo-container').forEach(lc => {
-        lc.innerHTML = 'Tanpa Logo';
-        lc.style.border = '1px dashed #bbb';
-    });
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    const saved = localStorage.getItem('savedKopLogo');
-    const name = localStorage.getItem('savedKopLogoName') || 'Logo Tersimpan';
-    if(saved) {
-        applyLogo(saved, name);
-    }
-});
 </script>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

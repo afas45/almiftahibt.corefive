@@ -1,19 +1,53 @@
 <?php
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/cetak_settings.php';
 
 requireRole('admin');
 ensurePenugasanJuriSchema($pdo);
 ensureKategoriUjianSchema($pdo);
+ensureCetakSettingsSchema($pdo);
 
-$filter_type = $_GET['filter_type'] ?? 'mmu';
-$mmu_id      = isset($_GET['mmu_id'])      ? (int)$_GET['mmu_id']      : 0;
-$juri_id     = isset($_GET['juri_id'])     ? (int)$_GET['juri_id']     : 0;
-$kategori_id = isset($_GET['kategori_id']) ? (int)$_GET['kategori_id'] : 0;
-$kelas_filter= trim($_GET['kelas'] ?? '');
-$tanggal_filter = trim($_GET['tanggal_ujian'] ?? '');
-$tahun_pelajaran = trim($_GET['tahun_pelajaran'] ?? '1447-1448 H');
-$judul_ujian = trim($_GET['judul_ujian'] ?? 'IMDA I');
+// Simpan pengaturan Logo & Header (khusus Admin)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['save_kop', 'remove_logo'], true)) {
+    $removeLogo = (($_POST['action'] ?? '') === 'remove_logo') || (($_POST['remove_logo'] ?? '') === '1');
+    $saveRes = saveCetakSettings(
+        $pdo,
+        [
+            'tahun_pelajaran' => $_POST['tahun_pelajaran'] ?? '',
+            'judul_ujian'     => $_POST['judul_ujian'] ?? '',
+            'sub_header'      => $_POST['sub_header'] ?? '',
+        ],
+        $_FILES['logo_file'] ?? null,
+        $removeLogo,
+        $_SESSION['user_id'] ?? null
+    );
+
+    $preserveKeys = ['filter_type', 'mmu_id', 'juri_id', 'kategori_id', 'kelas', 'tanggal_ujian'];
+    $redirectParams = [];
+    foreach ($preserveKeys as $pk) {
+        if (isset($_GET[$pk]) && $_GET[$pk] !== '') {
+            $redirectParams[$pk] = $_GET[$pk];
+        }
+    }
+    if ($saveRes['ok']) {
+        $redirectParams['kop_saved'] = $removeLogo ? 'logo_removed' : '1';
+    } else {
+        $redirectParams['kop_error'] = $saveRes['error'] ?? 'Gagal menyimpan pengaturan.';
+    }
+    header("Location: " . BASE_URL . "/admin/cetak_kosong.php?" . http_build_query($redirectParams));
+    exit;
+}
+
+$cetakSettings   = getCetakSettings($pdo);
+$filter_type     = $_GET['filter_type'] ?? 'mmu';
+$mmu_id          = isset($_GET['mmu_id'])      ? (int)$_GET['mmu_id']      : 0;
+$juri_id         = isset($_GET['juri_id'])     ? (int)$_GET['juri_id']     : 0;
+$kategori_id     = isset($_GET['kategori_id']) ? (int)$_GET['kategori_id'] : 0;
+$kelas_filter    = trim($_GET['kelas'] ?? '');
+$tanggal_filter  = trim($_GET['tanggal_ujian'] ?? '');
+$tahun_pelajaran = $cetakSettings['tahun_pelajaran'];
+$judul_ujian     = $cetakSettings['judul_ujian'];
 
 $mmus     = $pdo->query("SELECT id, nama_mmu, ranting FROM mmu ORDER BY nama_mmu ASC")->fetchAll();
 $juris    = $pdo->query("SELECT id, nama_lengkap FROM users WHERE role='juri' ORDER BY nama_lengkap ASC")->fetchAll();
@@ -115,25 +149,106 @@ foreach ($murid_list as $m) {
 <div class="mb-6 flex flex-col md:flex-row md:items-center justify-between no-print">
     <div>
         <h2 class="text-2xl font-bold text-gray-800">Cetak Kolom Nilai</h2>
-        <p class="text-gray-500">Generate lembar kolom nilai sesuai format resmi.</p>
+        <p class="text-gray-500">Atur logo &amp; header kop resmi, lalu preview dan cetak lembar kolom nilai.</p>
     </div>
+</div>
+
+<?php if (isset($_GET['kop_saved'])): ?>
+<div class="mb-4 p-4 rounded-xl bg-green-50 border border-green-200 flex items-start shadow-sm no-print">
+    <i class="ph ph-check-circle text-green-500 text-xl mr-3 mt-0.5"></i>
+    <p class="text-sm text-green-700 font-medium">
+        <?= $_GET['kop_saved'] === 'logo_removed'
+            ? 'Logo kop berhasil dihapus dan pengaturan header disimpan.'
+            : 'Pengaturan logo dan header kop berhasil disimpan untuk seluruh user (Admin & Operator MMU).' ?>
+    </p>
+</div>
+<?php endif; ?>
+
+<?php if (isset($_GET['kop_error'])): ?>
+<div class="mb-4 p-4 rounded-xl bg-red-50 border border-red-200 flex items-start shadow-sm no-print">
+    <i class="ph ph-warning-circle text-red-500 text-xl mr-3 mt-0.5"></i>
+    <p class="text-sm text-red-600 font-medium"><?= htmlspecialchars($_GET['kop_error']) ?></p>
+</div>
+<?php endif; ?>
+
+<!-- Pengaturan Logo & Header (Khusus Admin) -->
+<div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 mb-4 no-print">
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-gray-100">
+        <div class="flex items-center gap-2">
+            <span class="w-8 h-8 rounded-lg bg-navy/10 text-navy flex items-center justify-center">
+                <i class="ph ph-stamp text-lg"></i>
+            </span>
+            <div>
+                <h3 class="text-sm font-bold text-gray-800">Pengaturan Logo &amp; Header Kop</h3>
+                <p class="text-xs text-gray-500">Tersimpan permanen di server dan otomatis dipakai di halaman cetak Admin &amp; Operator MMU.</p>
+            </div>
+        </div>
+        <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-navy/10 text-navy">
+            <i class="ph ph-shield-check mr-1"></i> Khusus Admin
+        </span>
+    </div>
+
+    <?php
+    $postQuery = http_build_query(array_filter([
+        'filter_type'   => $filter_type !== '' ? $filter_type : null,
+        'mmu_id'        => $mmu_id > 0 ? $mmu_id : null,
+        'juri_id'       => $juri_id > 0 ? $juri_id : null,
+        'kategori_id'   => $kategori_id > 0 ? $kategori_id : null,
+        'kelas'         => $kelas_filter !== '' ? $kelas_filter : null,
+        'tanggal_ujian' => $tanggal_filter !== '' ? $tanggal_filter : null,
+    ]));
+    $postActionUrl = BASE_URL . '/admin/cetak_kosong.php' . ($postQuery !== '' ? ('?' . $postQuery) : '');
+    $hasSavedLogo = ($cetakSettings['logo_data'] !== '');
+    ?>
+    <form method="POST" action="<?= htmlspecialchars($postActionUrl) ?>" enctype="multipart/form-data" class="flex flex-wrap items-end gap-3">
+        <input type="hidden" name="action" value="save_kop">
+        <div class="flex-1 min-w-[150px]">
+            <label class="block text-xs font-semibold text-gray-600 mb-1">Tahun Pelajaran</label>
+            <input type="text" name="tahun_pelajaran" required value="<?= htmlspecialchars($cetakSettings['tahun_pelajaran']) ?>"
+                   class="w-full px-3 py-1.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-sm">
+        </div>
+        <div class="flex-1 min-w-[150px]">
+            <label class="block text-xs font-semibold text-gray-600 mb-1">Judul Ujian</label>
+            <input type="text" name="judul_ujian" required value="<?= htmlspecialchars($cetakSettings['judul_ujian']) ?>"
+                   class="w-full px-3 py-1.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-sm">
+        </div>
+        <div class="flex-1 min-w-[180px]">
+            <label class="block text-xs font-semibold text-gray-600 mb-1">Keterangan Header (Opsional)</label>
+            <input type="text" name="sub_header" value="<?= htmlspecialchars($cetakSettings['sub_header']) ?>"
+                   placeholder="Contoh: Panitia Ujian Daerah"
+                   class="w-full px-3 py-1.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-sm">
+        </div>
+        <div class="flex-1 min-w-[220px]">
+            <label class="block text-xs font-semibold text-gray-600 mb-1">Logo Kop (PNG/JPG/WebP, Maks. 2MB)</label>
+            <div class="flex items-center gap-2">
+                <label class="cursor-pointer flex-1 flex items-center justify-between px-3 py-1.5 border border-dashed border-gray-300 rounded-xl hover:border-tosca hover:bg-tosca/5 transition-all text-xs text-gray-500">
+                    <span id="logo-label" class="truncate"><?= $hasSavedLogo ? htmlspecialchars($cetakSettings['logo_name'] ?: 'Logo Tersimpan') : 'Pilih file logo...' ?></span>
+                    <i class="ph ph-upload-simple text-gray-400 text-base ml-2"></i>
+                    <input type="file" name="logo_file" id="logo-input" accept="image/png,image/jpeg,image/gif,image/webp" class="hidden" onchange="previewLogo(this)">
+                </label>
+                <div id="logo-preview-wrap" class="<?= $hasSavedLogo ? '' : 'hidden' ?> border border-gray-200 rounded-xl p-0.5 bg-gray-50 shrink-0">
+                    <img id="logo-preview" src="<?= $hasSavedLogo ? htmlspecialchars($cetakSettings['logo_data']) : '' ?>" alt="Logo" class="h-8 w-auto object-contain rounded-lg">
+                </div>
+                <?php if ($hasSavedLogo): ?>
+                <button type="submit" name="remove_logo" value="1" onclick="return confirm('Hapus logo kop yang tersimpan?');" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors shrink-0" title="Hapus Logo Tersimpan">
+                    <i class="ph ph-trash text-base"></i>
+                </button>
+                <?php endif; ?>
+            </div>
+        </div>
+        <div class="flex gap-2 w-full sm:w-auto">
+            <button type="submit" class="px-4 py-1.5 rounded-xl shadow-md bg-navy text-white hover:bg-navy/90 text-sm font-semibold whitespace-nowrap flex items-center justify-center transition-colors">
+                <i class="ph ph-floppy-disk mr-1.5 text-base"></i> Simpan Pengaturan
+            </button>
+        </div>
+    </form>
 </div>
 
 <!-- Panel Filter (no-print) -->
 <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 mb-6 no-print">
     <form method="GET" action="" id="form-filter" class="flex flex-col gap-3">
         <div class="flex flex-wrap items-end gap-3">
-            <div class="flex-1 min-w-[140px]">
-                <label class="block text-xs font-semibold text-gray-600 mb-1">Tahun Pelajaran</label>
-                <input type="text" name="tahun_pelajaran" value="<?= htmlspecialchars($tahun_pelajaran) ?>"
-                       class="w-full px-3 py-1.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-sm">
-            </div>
-            <div class="flex-1 min-w-[140px]">
-                <label class="block text-xs font-semibold text-gray-600 mb-1">Judul Ujian</label>
-                <input type="text" name="judul_ujian" value="<?= htmlspecialchars($judul_ujian) ?>"
-                       class="w-full px-3 py-1.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-sm">
-            </div>
-            <div class="flex-1 min-w-[140px]">
+            <div class="flex-1 min-w-[160px]">
                 <label class="block text-xs font-semibold text-gray-600 mb-1">Kategori Ujian</label>
                 <select name="kategori_id" required class="w-full px-3 py-1.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-sm">
                     <option value="">-- Pilih Kategori --</option>
@@ -142,7 +257,7 @@ foreach ($murid_list as $m) {
                     <?php endforeach; ?>
                 </select>
             </div>
-            <div class="flex-1 min-w-[140px]">
+            <div class="flex-1 min-w-[160px]">
                 <label class="block text-xs font-semibold text-gray-600 mb-1">Grup / Filter Data</label>
                 <select name="filter_type" id="filter_type_select" onchange="toggleFilters()" class="w-full px-3 py-1.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-sm font-medium">
                     <option value="all" <?= $filter_type=='all' ? 'selected' : '' ?>>Semua MMU</option>
@@ -153,10 +268,7 @@ foreach ($murid_list as $m) {
                     <option value="tanggal" <?= $filter_type=='tanggal' ? 'selected' : '' ?>>Per Tanggal Ujian</option>
                 </select>
             </div>
-        </div>
-
-        <div class="flex flex-wrap items-end gap-3 pt-2 border-t border-gray-100">
-            <div id="wrap-mmu" class="<?= in_array($filter_type, ['mmu','juri_mmu']) ? '' : 'hidden' ?> flex-1 min-w-[140px]">
+            <div id="wrap-mmu" class="<?= in_array($filter_type, ['mmu','juri_mmu']) ? '' : 'hidden' ?> flex-1 min-w-[150px]">
                 <label class="block text-xs font-semibold text-gray-600 mb-1">Pilih Lembaga (MMU)</label>
                 <select name="mmu_id" class="w-full px-3 py-1.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-sm">
                     <option value="">-- Pilih MMU --</option>
@@ -165,7 +277,7 @@ foreach ($murid_list as $m) {
                     <?php endforeach; ?>
                 </select>
             </div>
-            <div id="wrap-juri" class="<?= in_array($filter_type, ['juri','juri_mmu']) ? '' : 'hidden' ?> flex-1 min-w-[140px]">
+            <div id="wrap-juri" class="<?= in_array($filter_type, ['juri','juri_mmu']) ? '' : 'hidden' ?> flex-1 min-w-[150px]">
                 <label class="block text-xs font-semibold text-gray-600 mb-1">Pilih Juri</label>
                 <select name="juri_id" class="w-full px-3 py-1.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca focus:border-tosca text-sm">
                     <option value="">-- Pilih Juri --</option>
@@ -194,23 +306,9 @@ foreach ($murid_list as $m) {
                     <?php endforeach; ?>
                 </select>
             </div>
-            <div class="flex-1 min-w-[140px]">
-                <label class="block text-xs font-semibold text-gray-600 mb-1">Logo Kop (Opsional)</label>
-                <div class="flex items-center gap-2">
-                    <label class="cursor-pointer flex-1 flex items-center justify-between px-3 py-1.5 border border-dashed border-gray-300 rounded-xl hover:border-tosca hover:bg-tosca/5 transition-all text-xs text-gray-500">
-                        <span id="logo-label" class="truncate">Pilih file logo...</span>
-                        <i class="ph ph-upload-simple text-gray-400 text-base ml-2"></i>
-                        <input type="file" id="logo-input" accept="image/*" class="hidden" onchange="previewLogo(this)">
-                    </label>
-                    <div id="logo-preview-wrap" class="hidden border border-gray-200 rounded-xl p-0.5 bg-gray-50">
-                        <img id="logo-preview" src="" alt="Logo" class="h-8 w-auto object-contain rounded-lg">
-                    </div>
-                    <button type="button" id="btn-remove-logo" onclick="removeLogo()" class="hidden text-xs text-red-500 hover:underline"><i class="ph ph-trash text-base"></i></button>
-                </div>
-            </div>
             <div class="flex gap-2 w-full sm:w-auto mt-2 sm:mt-0">
-                <button type="submit" class="btn-primary flex-1 sm:flex-none py-1.5 px-3 rounded-xl shadow-md text-sm font-semibold whitespace-nowrap flex items-center justify-center">
-                    <i class="ph ph-file-text mr-1.5 text-base"></i> Generate
+                <button type="submit" class="btn-primary flex-1 sm:flex-none py-1.5 px-4 rounded-xl shadow-md text-sm font-semibold whitespace-nowrap flex items-center justify-center">
+                    <i class="ph ph-eye mr-1.5 text-base"></i> Preview
                 </button>
                 <?php if(count($murid_list) > 0): ?>
                 <button type="button" onclick="window.print()" class="py-1.5 px-3 rounded-xl shadow-md border border-gray-200 text-gray-700 hover:bg-gray-50 bg-white text-sm font-semibold whitespace-nowrap flex items-center justify-center flex-1 sm:flex-none">
@@ -310,19 +408,7 @@ foreach ($murid_list as $m) {
 <div class="print-page bg-white rounded-2xl shadow-xl border border-gray-200 mx-auto mb-6 print:mb-0 print:border-none print:shadow-none print:rounded-none" style="padding: 10mm 12mm; font-family: 'Aptos', 'Calibri', 'Segoe UI', sans-serif; <?= $paper_style ?>">
 
     <!-- HEADER -->
-    <table style="width:100%; border-collapse:collapse; margin-bottom:2px;">
-        <tr>
-            <td style="width:40%; vertical-align:middle; padding-right:12px;">
-                <div id="logo-container-<?= $pg ?>" class="logo-container" style="width:100%; max-width:260px; height:60px; border:1px dashed #bbb; border-radius:8px; display:flex; align-items:center; justify-content:flex-start; color:#aaa; font-size:12px;">
-                    Tanpa Logo
-                </div>
-            </td>
-            <td style="vertical-align:middle; text-align:right;">
-                <div style="font-size:17px; font-weight:800; text-transform:uppercase; letter-spacing:0.5px; font-family:'Aptos','Calibri',sans-serif;"><?= htmlspecialchars($judul_kolom) ?></div>
-                <div style="font-size:12px; margin-top:3px; font-family:'Aptos','Calibri',sans-serif;">Tahun Pelajaran <?= htmlspecialchars($tahun_pelajaran) ?></div>
-            </td>
-        </tr>
-    </table>
+    <?= renderCetakKopHeaderHtml($cetakSettings, $judul_kolom, $pg) ?>
 
     <hr style="border:1.5px solid #000; margin:6px 0 8px 0;">
 
@@ -576,85 +662,29 @@ function toggleFilters() {
     }
 }
 
-function applyLogo(base64, filename) {
-    document.querySelectorAll('.logo-container').forEach(lc => {
-        lc.innerHTML = '<img src="'+base64+'" style="max-height:60px; max-width:250px; object-fit:contain; object-position:left;">';
-        lc.style.border = 'none';
-    });
-    document.getElementById('logo-preview-wrap').classList.remove('hidden');
-    document.getElementById('logo-preview').src = base64;
-    document.getElementById('logo-label').textContent = filename;
-    document.getElementById('btn-remove-logo').classList.remove('hidden');
-}
-
 function previewLogo(input) {
     if (input.files && input.files[0]) {
         const file = input.files[0];
+        if (file.size > 2 * 1024 * 1024) {
+            alert('Ukuran file logo terlalu besar. Maksimal 2 MB.');
+            input.value = '';
+            return;
+        }
         const reader = new FileReader();
         reader.onload = function(e) {
-            // Resize logo agar localStorage tidak penuh
-            const img = new Image();
-            img.onload = function() {
-                const canvas = document.createElement('canvas');
-                const ctx = canvas.getContext('2d');
-                // Max dimensions 300px
-                const MAX_WIDTH = 300;
-                const MAX_HEIGHT = 150;
-                let width = img.width;
-                let height = img.height;
-
-                if (width > height) {
-                    if (width > MAX_WIDTH) {
-                        height *= MAX_WIDTH / width;
-                        width = MAX_WIDTH;
-                    }
-                } else {
-                    if (height > MAX_HEIGHT) {
-                        width *= MAX_HEIGHT / height;
-                        height = MAX_HEIGHT;
-                    }
-                }
-                canvas.width = width;
-                canvas.height = height;
-                ctx.drawImage(img, 0, 0, width, height);
-                const dataUrl = canvas.toDataURL('image/png', 0.8);
-
-                try {
-                    localStorage.setItem('savedKopLogo', dataUrl);
-                    localStorage.setItem('savedKopLogoName', file.name);
-                    applyLogo(dataUrl, file.name);
-                } catch(err) {
-                    alert('Gagal menyimpan logo. Logo mungkin terlalu besar.');
-                }
-            };
-            img.src = e.target.result;
+            const dataUrl = e.target.result;
+            document.getElementById('logo-preview-wrap').classList.remove('hidden');
+            document.getElementById('logo-preview').src = dataUrl;
+            document.getElementById('logo-label').textContent = file.name + ' (klik Simpan)';
+            document.querySelectorAll('.logo-container').forEach(lc => {
+                lc.innerHTML = '<img src="'+dataUrl+'" alt="Logo Kop" style="max-height:60px; max-width:250px; object-fit:contain; object-position:left;">';
+                lc.style.border = 'none';
+                lc.style.paddingLeft = '0';
+            });
         };
         reader.readAsDataURL(file);
     }
 }
-
-function removeLogo() {
-    localStorage.removeItem('savedKopLogo');
-    localStorage.removeItem('savedKopLogoName');
-    
-    document.getElementById('logo-input').value = '';
-    document.getElementById('logo-preview-wrap').classList.add('hidden');
-    document.getElementById('logo-preview').src = '';
-    document.getElementById('logo-label').textContent = 'Pilih file logo...';
-    document.getElementById('btn-remove-logo').classList.add('hidden');
-    document.querySelectorAll('.logo-container').forEach(lc => {
-        lc.innerHTML = 'Tanpa Logo';
-        lc.style.border = '1px dashed #bbb';
-    });
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    const saved = localStorage.getItem('savedKopLogo');
-    const name = localStorage.getItem('savedKopLogoName') || 'Logo Tersimpan';
-    if(saved) {
-        applyLogo(saved, name);
-    }
-});
 </script>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
