@@ -4,7 +4,7 @@ require_once __DIR__ . '/../includes/auth.php';
 
 requireRole('mmu');
 requireRolePermission($pdo, 'mmu.menu_murid');
-$mmu_id = $_SESSION['mmu_id'];
+$mmu_id = getSessionMmuId($pdo);
 $canCreateMurid = hasRolePermission($pdo, 'mmu.murid_create');
 $canEditMurid   = hasRolePermission($pdo, 'mmu.murid_edit');
 $canDeleteMurid = hasRolePermission($pdo, 'mmu.murid_delete');

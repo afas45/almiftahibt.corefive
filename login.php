@@ -111,10 +111,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $user = $stmt->fetch();
 
             if ($user && password_verify($password, $user['password'])) {
+                $sessionMmuId = $user['mmu_id'];
+                if ($user['role'] === 'mmu') {
+                    $resolvedMmuId = resolveMmuIdByUserData($pdo, $user['mmu_id'] ?? 0, $user['username'] ?? '', $user['nama_lengkap'] ?? '');
+                    if ($resolvedMmuId > 0) {
+                        if ($resolvedMmuId !== (int)($user['mmu_id'] ?? 0)) {
+                            $pdo->prepare("UPDATE users SET mmu_id = ? WHERE id = ?")->execute([$resolvedMmuId, (int)$user['id']]);
+                        }
+                        $sessionMmuId = $resolvedMmuId;
+                    }
+                }
                 $_SESSION['user_id'] = $user['id'];
                 $_SESSION['username'] = $user['username'];
                 $_SESSION['role'] = $user['role'];
-                $_SESSION['mmu_id'] = $user['mmu_id'];
+                $_SESSION['mmu_id'] = $sessionMmuId;
                 $_SESSION['korwil'] = $user['korwil'] ?? '';
                 $_SESSION['nama_lengkap'] = $user['nama_lengkap'];
 

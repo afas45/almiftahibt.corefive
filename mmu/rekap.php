@@ -4,7 +4,7 @@ require_once __DIR__ . '/../includes/auth.php';
 
 requireRole('mmu');
 requireRolePermission($pdo, 'mmu.menu_rekap');
-$mmu_id = $_SESSION['mmu_id'];
+$mmu_id = getSessionMmuId($pdo);
 
 $page = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
 $per_page = 50;

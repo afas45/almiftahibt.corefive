@@ -4,6 +4,7 @@ require_once __DIR__ . '/../includes/auth.php';
 
 requireRole('admin');
 ensureKorwilSchema($pdo);
+repairOrphanMmuUsers($pdo);
 
 // =====================================================
 // HANDLE IMPORT (Update nama/password from CSV)
@@ -78,6 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $username     = trim($_POST['username']);
     $new_pass     = trim($_POST['password'] ?? '');
     $korwil_edit  = trim($_POST['korwil'] ?? '');
+    $mmu_id_edit  = isset($_POST['mmu_id']) && (int)$_POST['mmu_id'] > 0 ? (int)$_POST['mmu_id'] : null;
 
     $roleStmt = $pdo->prepare("SELECT role FROM users WHERE id = ?");
     $roleStmt->execute([$id]);
@@ -90,6 +92,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         } else {
             $stmt = $pdo->prepare("UPDATE users SET nama_lengkap=?, username=?, korwil=? WHERE id=?");
             $stmt->execute([$nama_lengkap, $username, $korwil_edit, $id]);
+        }
+    } elseif ($targetRole === 'mmu') {
+        if ($new_pass !== '') {
+            $stmt = $pdo->prepare("UPDATE users SET nama_lengkap=?, username=?, password=?, mmu_id=? WHERE id=?");
+            $stmt->execute([$nama_lengkap, $username, password_hash($new_pass, PASSWORD_DEFAULT), $mmu_id_edit, $id]);
+        } else {
+            $stmt = $pdo->prepare("UPDATE users SET nama_lengkap=?, username=?, mmu_id=? WHERE id=?");
+            $stmt->execute([$nama_lengkap, $username, $mmu_id_edit, $id]);
         }
     } else {
         if ($new_pass !== '') {
@@ -329,7 +339,7 @@ $korwils = $pdo->query("SELECT DISTINCT korwil FROM mmu WHERE korwil IS NOT NULL
                     <td class="py-3 px-4 text-right">
                         <div class="flex justify-end gap-2 items-center">
                             <!-- Edit button -->
-                            <button onclick='openEdit(<?= $u["id"] ?>, <?= json_encode($u["nama_lengkap"]) ?>, <?= json_encode($u["username"]) ?>, <?= json_encode($u["role"]) ?>, <?= json_encode($u["korwil"] ?? "") ?>)'
+                            <button onclick='openEdit(<?= $u["id"] ?>, <?= json_encode($u["nama_lengkap"]) ?>, <?= json_encode($u["username"]) ?>, <?= json_encode($u["role"]) ?>, <?= json_encode($u["korwil"] ?? "") ?>, <?= (int)($u["mmu_id"] ?? 0) ?>)'
                                     class="p-2 text-blue-500 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors" title="Edit">
                                 <i class="ph ph-pencil-simple text-base"></i>
                             </button>
@@ -441,6 +451,15 @@ $korwils = $pdo->query("SELECT DISTINCT korwil FROM mmu WHERE korwil IS NOT NULL
                 <label class="block text-sm font-medium text-gray-700 mb-1">Wilayah Korwil</label>
                 <input type="text" name="korwil" id="edit-korwil" list="korwil-datalist" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca" placeholder="Nama Korwil">
             </div>
+            <div id="edit-mmu-container" class="hidden">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Lembaga MMU</label>
+                <select name="mmu_id" id="edit-mmu_id" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-tosca">
+                    <option value="">-- Pilih MMU --</option>
+                    <?php foreach($mmus as $m): ?>
+                    <option value="<?= $m['id'] ?>"><?= htmlspecialchars($m['nama_mmu']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
             <div class="flex justify-end gap-3 pt-2">
                 <button type="button" onclick="document.getElementById('modal-edit').classList.add('hidden')" class="px-4 py-2 border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50">Batal</button>
                 <button type="submit" class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-md font-semibold">Simpan Perubahan</button>
@@ -510,13 +529,15 @@ function toggleMmuSelect() {
     }
 }
 
-function openEdit(id, nama, username, role, korwil) {
+function openEdit(id, nama, username, role, korwil, mmuId) {
     document.getElementById('edit-id').value = id;
     document.getElementById('edit-nama').value = nama;
     document.getElementById('edit-username').value = username;
     document.getElementById('edit-password').value = '';
     const editKorwilContainer = document.getElementById('edit-korwil-container');
     const editKorwilInput = document.getElementById('edit-korwil');
+    const editMmuContainer = document.getElementById('edit-mmu-container');
+    const editMmuInput = document.getElementById('edit-mmu_id');
     if (role === 'korwil') {
         editKorwilContainer.classList.remove('hidden');
         editKorwilInput.required = true;
@@ -525,6 +546,15 @@ function openEdit(id, nama, username, role, korwil) {
         editKorwilContainer.classList.add('hidden');
         editKorwilInput.required = false;
         editKorwilInput.value = '';
+    }
+    if (role === 'mmu') {
+        editMmuContainer.classList.remove('hidden');
+        editMmuInput.required = true;
+        editMmuInput.value = mmuId ? String(mmuId) : '';
+    } else {
+        editMmuContainer.classList.add('hidden');
+        editMmuInput.required = false;
+        editMmuInput.value = '';
     }
     document.getElementById('modal-edit').classList.remove('hidden');
 }

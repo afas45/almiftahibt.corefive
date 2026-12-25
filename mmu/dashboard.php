@@ -5,7 +5,7 @@ require_once __DIR__ . '/../includes/auth.php';
 requireRole('mmu');
 requireRolePermission($pdo, 'mmu.menu_dashboard');
 
-$mmu_id = $_SESSION['mmu_id'];
+$mmu_id = getSessionMmuId($pdo);
 
 // Stats
 $total_murid = $pdo->prepare("SELECT COUNT(*) FROM murid WHERE mmu_id = ?");

@@ -8,7 +8,7 @@ requireRolePermission($pdo, 'mmu.menu_cetak');
 ensurePenugasanJuriSchema($pdo);
 ensureKategoriUjianSchema($pdo);
 ensureCetakSettingsSchema($pdo);
-$mmu_id = $_SESSION['mmu_id'];
+$mmu_id = getSessionMmuId($pdo);
 
 // Pengaturan logo & header hanya dapat diubah oleh Admin
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

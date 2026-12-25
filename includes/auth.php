@@ -433,6 +433,156 @@ function getKorwilName(PDO $pdo) {
 }
 
 /**
+ * Pastikan ID lembaga MMU valid. Jika kosong atau menunjuk ID MMU yang sudah terhapus,
+ * cocokkan otomatis dengan tabel `mmu` berdasarkan nama/prefix username atau nama_lengkap.
+ */
+function resolveMmuIdByUserData(PDO $pdo, $currentMmuId, $username = '', $namaLengkap = '', array $mmuRows = null) {
+    $currentMmuId = (int)$currentMmuId;
+    if ($currentMmuId > 0) {
+        if ($mmuRows !== null) {
+            foreach ($mmuRows as $m) {
+                if ((int)$m['id'] === $currentMmuId) {
+                    return $currentMmuId;
+                }
+            }
+        } else {
+            $chk = $pdo->prepare("SELECT id FROM mmu WHERE id = ? LIMIT 1");
+            $chk->execute([$currentMmuId]);
+            if ($chk->fetchColumn()) {
+                return $currentMmuId;
+            }
+        }
+    }
+
+    if ($mmuRows === null) {
+        $mmuRows = $pdo->query("SELECT id, nama_mmu FROM mmu ORDER BY LENGTH(nama_mmu) DESC, id ASC")->fetchAll();
+    }
+    if (empty($mmuRows)) {
+        return $currentMmuId;
+    }
+
+    $exactMap = [];
+    foreach ($mmuRows as $m) {
+        $k = strtolower(trim((string)$m['nama_mmu']));
+        if ($k !== '' && !isset($exactMap[$k])) {
+            $exactMap[$k] = (int)$m['id'];
+        }
+    }
+
+    $nl = trim((string)$namaLengkap);
+    $un = trim((string)$username);
+    $candidates = [];
+    if ($nl !== '') {
+        $candidates[] = $nl;
+        $candidates[] = trim(explode('_', $nl)[0]);
+        $candidates[] = trim(explode(' ', $nl)[0]);
+    }
+    if ($un !== '') {
+        $candidates[] = $un;
+        $candidates[] = trim(explode('_', $un)[0]);
+        $candidates[] = trim(explode(' ', $un)[0]);
+    }
+
+    foreach ($candidates as $cand) {
+        $lk = strtolower(trim($cand));
+        if ($lk !== '' && isset($exactMap[$lk])) {
+            return $exactMap[$lk];
+        }
+    }
+
+    $nlLower = strtolower($nl);
+    $unLower = strtolower($un);
+    foreach ($mmuRows as $m) {
+        $nameLower = strtolower(trim((string)$m['nama_mmu']));
+        if ($nameLower === '') continue;
+        foreach ([$nlLower, $unLower] as $hay) {
+            if ($hay === '') continue;
+            if (strpos($hay, $nameLower . '_') === 0 || strpos($hay, $nameLower . ' ') === 0) {
+                return (int)$m['id'];
+            }
+        }
+    }
+
+    return $currentMmuId;
+}
+
+/**
+ * Ambil mmu_id aktif untuk sesi Operator MMU, sekaligus memperbaiki DB & session jika mmu_id lama terputus.
+ */
+function getSessionMmuId(PDO $pdo) {
+    $currentMmuId = (int)($_SESSION['mmu_id'] ?? 0);
+    if ($currentMmuId > 0) {
+        $chk = $pdo->prepare("SELECT id FROM mmu WHERE id = ? LIMIT 1");
+        $chk->execute([$currentMmuId]);
+        if ($chk->fetchColumn()) {
+            return $currentMmuId;
+        }
+    }
+
+    $userId = (int)($_SESSION['user_id'] ?? 0);
+    if ($userId <= 0) {
+        return $currentMmuId;
+    }
+
+    $st = $pdo->prepare("SELECT username, nama_lengkap, mmu_id, role FROM users WHERE id = ? LIMIT 1");
+    $st->execute([$userId]);
+    $u = $st->fetch();
+    if (!$u || $u['role'] !== 'mmu') {
+        return $currentMmuId;
+    }
+
+    $resolved = resolveMmuIdByUserData($pdo, $u['mmu_id'] ?? 0, $u['username'] ?? '', $u['nama_lengkap'] ?? '');
+    if ($resolved > 0) {
+        if ($resolved !== (int)($u['mmu_id'] ?? 0)) {
+            $pdo->prepare("UPDATE users SET mmu_id = ? WHERE id = ? AND role = 'mmu'")->execute([$resolved, $userId]);
+        }
+        $_SESSION['mmu_id'] = $resolved;
+        return $resolved;
+    }
+
+    return $currentMmuId;
+}
+
+/**
+ * Perbaiki seluruh akun Operator MMU yang memiliki mmu_id NULL/0/terhapus agar mengarah ke MMU induk yang valid.
+ */
+function repairOrphanMmuUsers(PDO $pdo) {
+    static $repaired = false;
+    if ($repaired) return 0;
+    $repaired = true;
+
+    try {
+        $orphans = $pdo->query("
+            SELECT u.id, u.username, u.nama_lengkap, u.mmu_id
+            FROM users u
+            LEFT JOIN mmu m ON u.mmu_id = m.id
+            WHERE u.role = 'mmu' AND (u.mmu_id IS NULL OR u.mmu_id = 0 OR m.id IS NULL)
+        ")->fetchAll();
+        if (empty($orphans)) {
+            return 0;
+        }
+
+        $mmuRows = $pdo->query("SELECT id, nama_mmu FROM mmu ORDER BY LENGTH(nama_mmu) DESC, id ASC")->fetchAll();
+        if (empty($mmuRows)) {
+            return 0;
+        }
+
+        $upd = $pdo->prepare("UPDATE users SET mmu_id = ? WHERE id = ? AND role = 'mmu'");
+        $fixed = 0;
+        foreach ($orphans as $u) {
+            $resolved = resolveMmuIdByUserData($pdo, 0, $u['username'] ?? '', $u['nama_lengkap'] ?? '', $mmuRows);
+            if ($resolved > 0) {
+                $upd->execute([$resolved, (int)$u['id']]);
+                $fixed++;
+            }
+        }
+        return $fixed;
+    } catch (PDOException $e) {
+        return 0;
+    }
+}
+
+/**
  * Hitung jumlah juri unik yang sudah ditugaskan pada suatu MMU.
  */
 function getMmuAssignedJuriCount(PDO $pdo, $mmuId, $excludeJuriId = null) {
