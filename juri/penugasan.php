@@ -40,6 +40,7 @@ $stmt_count = $pdo->prepare("
     FROM penugasan p
     JOIN murid m ON p.murid_id = m.id
     JOIN mmu ON m.mmu_id = mmu.id
+    JOIN kategori_ujian k ON p.kategori_ujian_id = k.id
     $where
 ");
 $stmt_count->execute($params);
@@ -120,7 +121,7 @@ $kategoris = $pdo->query("SELECT id, nama_model FROM kategori_ujian ORDER BY id"
     </div>
 
     <!-- Container hidden untuk filter lainnya -->
-    <div id="juri-action-buttons" class="hidden flex flex-wrap items-center gap-2 mt-2 pt-2 border-t border-gray-100">
+    <div id="juri-action-buttons" class="<?= ($filter_mmu !== '' || $filter_kategori !== '') ? '' : 'hidden' ?> flex flex-wrap items-center gap-2 mt-2 pt-2 border-t border-gray-100">
         <!-- Filter MMU -->
         <form method="GET" action="" class="flex items-center gap-2 flex-1 min-w-[150px]">
             <?php if($search): ?><input type="hidden" name="search" value="<?= htmlspecialchars($search) ?>"><?php endif; ?>
